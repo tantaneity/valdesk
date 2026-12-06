@@ -120,7 +120,13 @@ export default function App() {
   const [routeId, setRouteId] = useState<RouteId>("live");
 
   useEffect(() => {
-    connect().then(setConnection);
+    let isCurrent = true;
+    connect().then((connected) => {
+      if (isCurrent) setConnection(connected);
+    });
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
   const route = ROUTES.find((candidate) => candidate.id === routeId) ?? ROUTES[0];

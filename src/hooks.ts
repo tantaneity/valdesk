@@ -25,7 +25,9 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
         setError(null);
       })
       .catch((reason: unknown) => {
-        if (isCurrent) setError(String(reason));
+        if (!isCurrent) return;
+        setData(null);
+        setError(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
         if (isCurrent) setIsLoading(false);
