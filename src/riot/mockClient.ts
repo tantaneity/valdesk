@@ -1,5 +1,5 @@
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { fetchAgents, fetchMaps, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
+import { fetchAgents, fetchMaps, fetchSeasons, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
 import type {
   Insights,
   MatchRow,
@@ -9,6 +9,7 @@ import type {
   PlayerIdentity,
   RankedUpdate,
   RiotClient,
+  SeasonResult,
   Storefront,
   SyncProgress,
   SyncReport,
@@ -75,6 +76,14 @@ const DEMO_INSIGHTS: Insights = {
     nextGame: { lossStreak: 2, sessionGame: 4, winProbability: 0.41, shouldTakeBreak: true },
   },
 };
+
+const ACT_SEASON_TYPE = "EAresSeasonType::Act";
+const DEMO_SEASONS = [
+  { games: 112, wins: 61, actRankTier: 22, finalTier: 21 },
+  { games: 204, wins: 108, actRankTier: 21, finalTier: 21 },
+  { games: 96, wins: 47, actRankTier: 19, finalTier: 18 },
+  { games: 151, wins: 80, actRankTier: 20, finalTier: 19 },
+];
 
 const DEMO_PARTY_MATES = [
   { gameName: "Secret Agent", tagLine: "Riot", competitiveTier: 21, isReady: true, accountLevel: 212 },
@@ -156,6 +165,13 @@ export class MockRiotClient implements RiotClient {
   async getRankedHistory(): Promise<RankedUpdate[]> {
     const competitiveMaps = (await fetchMaps()).filter((map) => map.tacticalDescription);
     return buildRankedHistory(competitiveMaps.map((map) => map.mapUrl));
+  }
+
+  async getSeasons(): Promise<SeasonResult[]> {
+    const startedActs = (await fetchSeasons())
+      .filter((season) => season.type === ACT_SEASON_TYPE && Date.parse(season.startTime) < Date.now())
+      .slice(-DEMO_SEASONS.length);
+    return startedActs.map((act, index) => ({ seasonId: act.uuid, ...DEMO_SEASONS[index] }));
   }
 
   async getParty(): Promise<Party> {

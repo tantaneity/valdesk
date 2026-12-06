@@ -57,6 +57,14 @@ export interface Agent {
   displayIconSmall: string;
 }
 
+export interface Season {
+  uuid: string;
+  displayName: string;
+  type: string | null;
+  startTime: string;
+  parentUuid: string | null;
+}
+
 export interface Currency {
   uuid: string;
   displayName: string;
@@ -101,6 +109,7 @@ export const fetchSkins = () => fetchContent<Skin[]>("/weapons/skins");
 export const fetchPlayerCards = () => fetchContent<PlayerCard[]>("/playercards");
 export const fetchMaps = () => fetchContent<GameMap[]>("/maps");
 export const fetchMissions = () => fetchContent<Mission[]>("/missions");
+export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 
 export async function fetchCompetitiveTiers(): Promise<Map<number, CompetitiveTier>> {
@@ -119,6 +128,10 @@ export async function fetchMissionsById(): Promise<Map<string, Mission>> {
 
 export async function fetchAgentsById(): Promise<Map<string, Agent>> {
   return indexBy(await fetchAgents(), (agent) => agent.uuid.toLowerCase());
+}
+
+export async function fetchSeasonsById(): Promise<Map<string, Season>> {
+  return indexBy(await fetchSeasons(), (season) => season.uuid);
 }
 
 export async function fetchCurrenciesById(): Promise<Map<string, Currency>> {

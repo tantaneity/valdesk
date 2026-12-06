@@ -1,11 +1,22 @@
 import { AsyncContent, Card, IconButton, RankBadge, RankName } from "../components/ui";
 import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
 import { useAsync, useRiotClient, useSync } from "../hooks";
-import { fetchMapsByUrl, fetchPlayerTitle } from "../riot/content";
-import type { Insights, MmrEstimate, PlayerIdentity, RankTarget, RankedUpdate, TiltReport, WinRateBucket } from "../riot/types";
+import { fetchMapsByUrl, fetchPlayerTitle, fetchSeasonsById } from "../riot/content";
+import type { Season } from "../riot/content";
+import type {
+  Insights,
+  MmrEstimate,
+  PlayerIdentity,
+  RankTarget,
+  RankedUpdate,
+  SeasonResult,
+  TiltReport,
+  WinRateBucket,
+} from "../riot/types";
 
 const RR_PER_TIER = 100;
 const LOW_BUCKET_MARGIN = 0.05;
+const ACT_PREFIX = /^ACT/;
 const MMR_STATEMENTS: Record<MmrEstimate["verdict"], [string, string, string]> = {
   above: ["Your hidden MMR sits ", "above", " your rank. Ranks come quicker from here."],
   near: ["Your hidden MMR is ", "right at", " your rank. Steady climb, no shortcuts."],
@@ -198,6 +209,55 @@ function MatchRow({ match, mapName, mapImage }: { match: RankedUpdate; mapName: 
   );
 }
 
+function seasonName(season: Season | undefined, seasonsById: Map<string, Season>): string {
+  if (!season) return "Unknown act";
+  const episode = season.parentUuid ? seasonsById.get(season.parentUuid) : undefined;
+  const act = season.displayName.replace(ACT_PREFIX, "Act");
+  return episode ? `${episode.displayName} · ${act}` : act;
+}
+
+function SeasonsCard() {
+  const client = useRiotClient();
+  const seasons = useAsync(async () => {
+    const [results, seasonsById] = await Promise.all([client.getSeasons(), fetchSeasonsById()]);
+    const startOf = (result: SeasonResult) => Date.parse(seasonsById.get(result.seasonId)?.startTime ?? "") || 0;
+    return [...results]
+      .sort((left, right) => startOf(right) - startOf(left))
+      .map((result) => ({ ...result, name: seasonName(seasonsById.get(result.seasonId), seasonsById) }));
+  }, [client]);
+
+  return (
+    <Card title="Seasons">
+      <AsyncContent state={seasons}>
+        {(rows) => (
+          <div className="row-stack">
+            {rows.length === 0 && <p className="muted">No ranked acts yet</p>}
+            {rows.map((season) => (
+              <div key={season.seasonId} className="season-row">
+                <div>
+                  <strong>{season.name}</strong>
+                  <div className="muted">
+                    {season.games} games · {formatPercent(season.wins / season.games)} won
+                  </div>
+                </div>
+                <div className="season-rank" title="Act rank">
+                  <RankBadge tier={season.actRankTier} size="small" />
+                  <div>
+                    <RankName tier={season.actRankTier} />
+                    <div className="muted">
+                      ended <RankName tier={season.finalTier} />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </AsyncContent>
+    </Card>
+  );
+}
+
 export function ProfileView() {
   const client = useRiotClient();
   const { dataVersion } = useSync();
@@ -236,6 +296,7 @@ export function ProfileView() {
                 })}
               </div>
             </Card>
+            <SeasonsCard />
           </div>
         </div>
       )}

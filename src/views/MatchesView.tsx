@@ -21,16 +21,21 @@ function sum(matches: MatchRow[], pick: (match: MatchRow) => number): number {
   return matches.reduce((total, match) => total + pick(match), 0);
 }
 
+const winRate = (matches: MatchRow[]) => formatPercent(matches.filter((match) => match.won).length / matches.length);
+const killDeathRatio = (matches: MatchRow[]) =>
+  formatDecimal(sum(matches, (match) => match.kills) / Math.max(sum(matches, (match) => match.deaths), 1), 2);
+
+function perRoundAverage(matches: MatchRow[], pick: (match: MatchRow) => number): string {
+  return formatDecimal(sum(matches, pick) / Math.max(sum(matches, (match) => match.roundsPlayed), 1), 0);
+}
+
 function SummaryStrip({ matches }: { matches: MatchRow[] }) {
-  if (matches.length === 0) return null;
-  const rounds = sum(matches, (match) => match.roundsPlayed);
-  const deaths = sum(matches, (match) => match.deaths);
   const figures = [
     { label: "ranked games", value: String(matches.length) },
-    { label: "win rate", value: formatPercent(matches.filter((match) => match.won).length / matches.length) },
-    { label: "k / d", value: formatDecimal(sum(matches, (match) => match.kills) / Math.max(deaths, 1), 2) },
-    { label: "acs", value: formatDecimal(sum(matches, (match) => match.score) / Math.max(rounds, 1), 0) },
-    { label: "adr", value: formatDecimal(sum(matches, (match) => match.damage) / Math.max(rounds, 1), 0) },
+    { label: "win rate", value: winRate(matches) },
+    { label: "k / d", value: killDeathRatio(matches) },
+    { label: "acs", value: perRoundAverage(matches, (match) => match.score) },
+    { label: "adr", value: perRoundAverage(matches, (match) => match.damage) },
     {
       label: "headshot",
       value: formatPercent(
@@ -54,6 +59,55 @@ function SummaryStrip({ matches }: { matches: MatchRow[] }) {
   );
 }
 
+interface BreakdownRow {
+  key: string;
+  label: string;
+  icon: string | undefined;
+  matches: MatchRow[];
+}
+
+function groupMatches(matches: MatchRow[], keyOf: (match: MatchRow) => string): Map<string, MatchRow[]> {
+  const groups = new Map<string, MatchRow[]>();
+  for (const match of matches) {
+    const key = keyOf(match);
+    groups.set(key, [...(groups.get(key) ?? []), match]);
+  }
+  return groups;
+}
+
+function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
+  const sorted = [...rows].sort((left, right) => right.matches.length - left.matches.length);
+  return (
+    <table className="match-table breakdown">
+      <thead>
+        <tr>
+          <th>{title}</th>
+          <th>Games</th>
+          <th>Won</th>
+          <th>ACS</th>
+          <th>K / D</th>
+        </tr>
+      </thead>
+      <tbody>
+        {sorted.map((row) => (
+          <tr key={row.key}>
+            <td>
+              <span className="agent-cell">
+                {row.icon && <img src={row.icon} alt="" />}
+                {row.label}
+              </span>
+            </td>
+            <td>{row.matches.length}</td>
+            <td>{winRate(row.matches)}</td>
+            <td>{perRoundAverage(row.matches, (match) => match.score)}</td>
+            <td>{killDeathRatio(row.matches)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 interface MatchLineProps {
   match: MatchRow;
   map: GameMap | undefined;
@@ -62,6 +116,7 @@ interface MatchLineProps {
 
 function MatchLine({ match, map, agent }: MatchLineProps) {
   const isRoundBased = match.roundsPlayed > SINGLE_ROUND;
+  const hasDamageData = isRoundBased && match.damage > 0;
   return (
     <tr>
       <td>
@@ -83,13 +138,44 @@ function MatchLine({ match, map, agent }: MatchLineProps) {
         {match.kills} / {match.deaths} / {match.assists}
       </td>
       <td>{isRoundBased ? formatDecimal(perRound(match.score, match), 0) : NOT_APPLICABLE}</td>
-      <td>{isRoundBased ? formatDecimal(perRound(match.damage, match), 0) : NOT_APPLICABLE}</td>
-      <td>{isRoundBased ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
+      <td>{hasDamageData ? formatDecimal(perRound(match.damage, match), 0) : NOT_APPLICABLE}</td>
+      <td>{hasDamageData ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
       <td>{isRoundBased ? `${match.firstKills} / ${match.firstDeaths}` : NOT_APPLICABLE}</td>
       <td className={match.rrEarned === null ? "muted" : match.rrEarned >= 0 ? "gain" : "drop"}>
         {match.rrEarned === null ? NOT_APPLICABLE : formatSigned(match.rrEarned)}
       </td>
     </tr>
+  );
+}
+
+interface RankedOverviewProps {
+  matches: MatchRow[];
+  mapsByUrl: Map<string, GameMap>;
+  agentsById: Map<string, Agent>;
+}
+
+function RankedOverview({ matches, mapsByUrl, agentsById }: RankedOverviewProps) {
+  if (matches.length === 0) return null;
+  const byMap = [...groupMatches(matches, (match) => match.mapId)].map(([mapId, group]) => ({
+    key: mapId,
+    label: mapsByUrl.get(mapId)?.displayName ?? "Unknown",
+    icon: undefined,
+    matches: group,
+  }));
+  const byAgent = [...groupMatches(matches, (match) => match.agentId)].map(([agentId, group]) => ({
+    key: agentId,
+    label: agentsById.get(agentId)?.displayName ?? "Unknown",
+    icon: agentsById.get(agentId)?.displayIconSmall,
+    matches: group,
+  }));
+  return (
+    <>
+      <SummaryStrip matches={matches} />
+      <div className="columns breakdowns">
+        <Breakdown title="Map" rows={byMap} />
+        <Breakdown title="Agent" rows={byAgent} />
+      </div>
+    </>
   );
 }
 
@@ -110,7 +196,11 @@ export function MatchesView() {
           </p>
         ) : (
           <>
-            <SummaryStrip matches={rows.filter((match) => match.queueId === COMPETITIVE_QUEUE)} />
+            <RankedOverview
+              matches={rows.filter((match) => match.queueId === COMPETITIVE_QUEUE)}
+              mapsByUrl={mapsByUrl}
+              agentsById={agentsById}
+            />
             <table className="match-table">
               <thead>
                 <tr>

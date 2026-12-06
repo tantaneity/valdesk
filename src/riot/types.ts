@@ -35,6 +35,14 @@ export interface RankedUpdate {
   rankedRatingEarned: number;
 }
 
+export interface SeasonResult {
+  seasonId: string;
+  games: number;
+  wins: number;
+  actRankTier: number;
+  finalTier: number;
+}
+
 export interface PartyMember {
   puuid: string;
   gameName: string;
@@ -147,6 +155,7 @@ export interface RiotClient {
   getWallet(): Promise<Wallet>;
   getStorefront(): Promise<Storefront>;
   getRankedHistory(): Promise<RankedUpdate[]>;
+  getSeasons(): Promise<SeasonResult[]>;
   getParty(): Promise<Party>;
   setQueueing(partyId: string, shouldQueue: boolean): Promise<void>;
   getMissions(): Promise<MissionProgress[]>;

@@ -10,6 +10,7 @@ import type {
   PlayerIdentity,
   RankedUpdate,
   RiotClient,
+  SeasonResult,
   StoreOffer,
   Storefront,
   SyncProgress,
@@ -49,6 +50,18 @@ interface RawStorefront {
   BonusStore?: {
     BonusStoreOffers: { Offer: RawOffer; DiscountPercent: number; DiscountCosts: Record<string, number> }[];
   };
+}
+
+interface RawSeasonInfo {
+  SeasonID: string;
+  NumberOfGames: number;
+  NumberOfWinsWithPlacements: number;
+  Rank: number;
+  CompetitiveTier: number;
+}
+
+interface RawPlayerMmr {
+  QueueSkills?: Record<string, { SeasonalInfoBySeasonID?: Record<string, RawSeasonInfo> | null } | undefined>;
 }
 
 interface RawName {
@@ -177,6 +190,20 @@ class LiveRiotClient implements RiotClient {
       rankedRatingAfter: match.RankedRatingAfterUpdate,
       rankedRatingEarned: match.RankedRatingEarned,
     }));
+  }
+
+  async getSeasons(): Promise<SeasonResult[]> {
+    const raw = await request<RawPlayerMmr>("pd", "GET", `/mmr/v1/players/${this.puuid}`);
+    const seasons = raw.QueueSkills?.[COMPETITIVE_QUEUE]?.SeasonalInfoBySeasonID ?? {};
+    return Object.values(seasons)
+      .filter((season) => season.NumberOfGames > 0)
+      .map((season) => ({
+        seasonId: season.SeasonID,
+        games: season.NumberOfGames,
+        wins: season.NumberOfWinsWithPlacements,
+        actRankTier: season.Rank,
+        finalTier: season.CompetitiveTier,
+      }));
   }
 
   async getParty(): Promise<Party> {

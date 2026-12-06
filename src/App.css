@@ -853,3 +853,36 @@ nav {
   font-size: 17px;
   color: var(--muted);
 }
+
+.breakdowns {
+  margin-bottom: 44px;
+}
+
+.season-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.season-row strong {
+  font-weight: 500;
+}
+
+.season-rank {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: right;
+}
+
+.season-rank .muted .rank-name {
+  color: inherit;
+}
+
+.match-table.breakdown th:nth-child(n + 2),
+.match-table.breakdown td:nth-child(n + 2) {
+  text-align: right;
+}
