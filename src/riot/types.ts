@@ -40,6 +40,21 @@ export interface PlayerName {
   tagLine: string;
 }
 
+export interface LivePlayer {
+  puuid: string;
+  teamId: string;
+  isAlly: boolean;
+  agentId: string | null;
+  isAgentLocked: boolean;
+  isNameHidden: boolean;
+}
+
+export interface LiveMatch {
+  phase: "pregame" | "ingame";
+  mapId: string;
+  players: LivePlayer[];
+}
+
 export interface SeasonResult {
   seasonId: string;
   games: number;
@@ -165,6 +180,7 @@ export interface RiotClient {
   getRankedHistory(puuid?: string): Promise<RankedUpdate[]>;
   getSeasons(puuid?: string): Promise<SeasonResult[]>;
   getParty(): Promise<Party>;
+  getLiveMatch(): Promise<LiveMatch | null>;
   setQueueing(partyId: string, shouldQueue: boolean): Promise<void>;
   getMissions(): Promise<MissionProgress[]>;
   syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport>;

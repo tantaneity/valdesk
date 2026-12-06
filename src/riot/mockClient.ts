@@ -2,6 +2,7 @@ import { WEEKLY_MISSION_TYPE } from "../constants";
 import { fetchAgents, fetchMaps, fetchSeasons, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
 import type {
   Insights,
+  LiveMatch,
   MatchRow,
   MissionProgress,
   Party,
@@ -80,6 +81,7 @@ const DEMO_INSIGHTS: Insights = {
 
 const DEMO_LOBBY_SIZE = 10;
 const DEMO_TAG = "DEMO";
+const DEMO_HIDDEN_PLAYER = 7;
 const DEMO_TEAMS = ["Blue", "Red"] as const;
 const ACT_SEASON_TYPE = "EAresSeasonType::Act";
 const DEMO_SEASONS = [
@@ -198,6 +200,26 @@ export class MockRiotClient implements RiotClient {
       isOwner: false,
     }));
     return { id: "demo-party", queueId: "competitive", isQueueing: this.isQueueing, members: [self, ...mates] };
+  }
+
+  async getLiveMatch(): Promise<LiveMatch | null> {
+    const [maps, agents] = await Promise.all([fetchMaps(), fetchAgents()]);
+    const map = maps.find((candidate) => candidate.tacticalDescription) ?? maps[0];
+    return {
+      phase: "ingame",
+      mapId: map.mapUrl,
+      players: Array.from({ length: DEMO_LOBBY_SIZE }, (_, index) => {
+        const isAlly = index < DEMO_LOBBY_SIZE / 2;
+        return {
+          puuid: index === 0 ? DEMO_PUUID : `demo-player-${index}`,
+          teamId: DEMO_TEAMS[isAlly ? 0 : 1],
+          isAlly,
+          agentId: agents[(index * 3) % agents.length].uuid.toLowerCase(),
+          isAgentLocked: true,
+          isNameHidden: index === DEMO_HIDDEN_PLAYER,
+        };
+      }),
+    };
   }
 
   async setQueueing(_partyId: string, shouldQueue: boolean): Promise<void> {

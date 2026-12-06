@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Context } from "react";
 
 import type { RiotClient, SyncProgress, SyncReport } from "./riot/types";
@@ -38,7 +38,8 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
     };
   }, [...dependencies, reloadCount]);
 
-  return { data, error, isLoading, reload: () => setReloadCount((count) => count + 1) };
+  const reload = useCallback(() => setReloadCount((count) => count + 1), []);
+  return { data, error, isLoading, reload };
 }
 
 function useRequiredContext<T>(context: Context<T | null>, name: string): T {

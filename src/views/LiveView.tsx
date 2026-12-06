@@ -1,11 +1,184 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { AsyncContent, Card, Icon, IconButton, PlayerCardArt, ProgressBar, RankBadge } from "../components/ui";
+import {
+  AsyncContent,
+  Card,
+  Icon,
+  IconButton,
+  PlayerCardArt,
+  ProgressBar,
+  RankBadge,
+  RankName,
+} from "../components/ui";
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { formatNumber, formatQueue } from "../format";
-import { useAsync, useRiotClient } from "../hooks";
-import { fetchMissionsById, fetchPlayerTitle } from "../riot/content";
-import type { Party, PartyMember } from "../riot/types";
+import { formatNumber, formatPercent, formatQueue } from "../format";
+import { useAsync, useNavigator, useRiotClient } from "../hooks";
+import {
+  fetchAgentsById,
+  fetchMapsByUrl,
+  fetchMissionsById,
+  fetchPlayerTitle,
+  fetchSeasonsById,
+} from "../riot/content";
+import type { Agent } from "../riot/content";
+import type { LivePlayer, Party, PartyMember, PlayerName } from "../riot/types";
+
+const LIVE_POLL_MS = 5000;
+const FORM_GAMES = 5;
+
+function PlayerSnapshot({ puuid }: { puuid: string }) {
+  const client = useRiotClient();
+  const snapshot = useAsync(async () => {
+    const [history, seasons, seasonsById] = await Promise.all([
+      client.getRankedHistory(puuid),
+      client.getSeasons(puuid),
+      fetchSeasonsById(),
+    ]);
+    const startOf = (seasonId: string) => Date.parse(seasonsById.get(seasonId)?.startTime ?? "") || 0;
+    const currentAct = [...seasons].sort((left, right) => startOf(right.seasonId) - startOf(left.seasonId))[0];
+    const peakTier = Math.max(0, ...seasons.map((season) => season.actRankTier));
+    return { latest: history[0], form: history.slice(0, FORM_GAMES), currentAct, peakTier };
+  }, [client, puuid]);
+
+  if (snapshot.error)
+    return (
+      <td colSpan={4} className="error-text">
+        {snapshot.error}
+      </td>
+    );
+  if (!snapshot.data)
+    return (
+      <td colSpan={4} className="muted">
+        Loading…
+      </td>
+    );
+  const { latest, form, currentAct, peakTier } = snapshot.data;
+  return (
+    <>
+      <td>
+        <span className="agent-cell">
+          <RankBadge tier={latest?.tierAfter ?? 0} size="small" />
+          <RankName tier={latest?.tierAfter ?? 0} />
+          {latest && <span className="muted">{latest.rankedRatingAfter} RR</span>}
+        </span>
+      </td>
+      <td>
+        <span className="agent-cell">
+          <RankBadge tier={peakTier} size="small" />
+          <RankName tier={peakTier} />
+        </span>
+      </td>
+      <td>{currentAct ? `${currentAct.games} · ${formatPercent(currentAct.wins / currentAct.games)}` : "·"}</td>
+      <td>
+        {form.map((game) => (
+          <span key={game.matchId} className={game.rankedRatingEarned > 0 ? "result-mark win" : "result-mark"} />
+        ))}
+      </td>
+    </>
+  );
+}
+
+interface LiveTeamProps {
+  players: LivePlayer[];
+  names: Map<string, PlayerName>;
+  agentsById: Map<string, Agent>;
+  title: string;
+}
+
+function LiveTeam({ players, names, agentsById, title }: LiveTeamProps) {
+  const client = useRiotClient();
+  const navigator = useNavigator();
+  return (
+    <table className="match-table scoreboard live-team">
+      <thead>
+        <tr>
+          <th>{title}</th>
+          <th>Rank</th>
+          <th>Peak act rank</th>
+          <th>This act</th>
+          <th>Last {FORM_GAMES}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {players.map((player) => {
+          const agent = player.agentId ? agentsById.get(player.agentId) : undefined;
+          const name = names.get(player.puuid);
+          return (
+            <tr
+              key={player.puuid}
+              className="clickable"
+              onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
+            >
+              <td>
+                <span className={player.isAgentLocked ? "agent-cell" : "agent-cell is-picking"}>
+                  {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+                  <span className="player-name">
+                    {name ? name.gameName : player.isNameHidden ? "Hidden name" : (agent?.displayName ?? "Picking…")}
+                    {name && <span className="tag">#{name.tagLine}</span>}
+                  </span>
+                  {player.puuid === client.puuid && <span className="you-tag">you</span>}
+                </span>
+              </td>
+              <PlayerSnapshot puuid={player.puuid} />
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function LiveMatchCard() {
+  const client = useRiotClient();
+  const live = useAsync(async () => {
+    const match = await client.getLiveMatch();
+    if (!match) return null;
+    const visible = match.players.filter((player) => !player.isNameHidden || player.puuid === client.puuid);
+    const [names, agentsById, mapsByUrl] = await Promise.all([
+      client.getNames(visible.map((player) => player.puuid)),
+      fetchAgentsById(),
+      fetchMapsByUrl(),
+    ]);
+    return { match, names, agentsById, mapName: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map" };
+  }, [client]);
+
+  useEffect(() => {
+    const timer = window.setInterval(live.reload, LIVE_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [live.reload]);
+
+  return (
+    <Card title="Current match">
+      <AsyncContent state={live}>
+        {(data) =>
+          data ? (
+            <div className="stack">
+              <p className="muted">
+                {data.match.phase === "pregame" ? "Agent select" : "In game"} · {data.mapName}
+              </p>
+              <LiveTeam
+                title="Your team"
+                players={data.match.players.filter((player) => player.isAlly)}
+                names={data.names}
+                agentsById={data.agentsById}
+              />
+              {data.match.phase === "ingame" && (
+                <LiveTeam
+                  title="Opponents"
+                  players={data.match.players.filter((player) => !player.isAlly)}
+                  names={data.names}
+                  agentsById={data.agentsById}
+                />
+              )}
+            </div>
+          ) : (
+            <p className="muted">Not in a match. Your lobby shows up here from agent select on.</p>
+          )
+        }
+      </AsyncContent>
+    </Card>
+  );
+}
 
 function MemberRow({ member }: { member: PartyMember }) {
   return (
@@ -115,7 +288,10 @@ function MissionsCard() {
   }, [client]);
 
   return (
-    <Card title="Weekly missions" action={<IconButton icon="refresh" label="Refresh missions" onClick={missions.reload} />}>
+    <Card
+      title="Weekly missions"
+      action={<IconButton icon="refresh" label="Refresh missions" onClick={missions.reload} />}
+    >
       <AsyncContent state={missions}>
         {(entries) => (
           <div className="row-stack">
@@ -141,13 +317,16 @@ function MissionsCard() {
 
 export function LiveView() {
   return (
-    <div className="columns">
-      <div className="column">
-        <PartyCard />
-        <LoadoutCard />
-      </div>
-      <div className="column">
-        <MissionsCard />
+    <div className="stack">
+      <LiveMatchCard />
+      <div className="columns">
+        <div className="column">
+          <PartyCard />
+          <LoadoutCard />
+        </div>
+        <div className="column">
+          <MissionsCard />
+        </div>
       </div>
     </div>
   );

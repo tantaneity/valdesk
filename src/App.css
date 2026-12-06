@@ -951,3 +951,16 @@ nav {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.agent-cell.is-picking img {
+  opacity: 0.45;
+}
+
+.live-team th:nth-child(1) {
+  width: 30%;
+}
+
+.live-team th:nth-child(2),
+.live-team th:nth-child(3) {
+  width: 20%;
+}

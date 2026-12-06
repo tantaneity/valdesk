@@ -169,7 +169,9 @@ export default function App() {
   };
   const sync = useMatchSync(connection?.client ?? null);
 
-  useEffect(() => window.scrollTo(0, 0), [details.length, routeId]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [details.length, routeId]);
 
   useEffect(() => {
     let isCurrent = true;

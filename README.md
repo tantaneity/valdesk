@@ -17,4 +17,4 @@ cargo test            run from src-tauri: parsing, match summaries, MMR and tilt
 
 Static content (skins, cards, ranks, maps) comes from [valorant-api.com](https://valorant-api.com).
 
-Heads up: these are unofficial endpoints. Riot changes them without notice and doesn't endorse any of this. Nothing here touches gameplay, and opponent scouting is deliberately out of scope.
+Heads up: these are unofficial endpoints. Riot changes them without notice and doesn't endorse any of this. Nothing here touches gameplay. The live lobby card shows ranks and recent form like other trackers do, and players who hide their name in the client stay hidden.

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { COMPETITIVE_QUEUE, CURRENCY, MATCHMAKING_STATE, RANKED_HISTORY_SIZE } from "../constants";
 import type {
   Insights,
+  LiveMatch,
   MatchRow,
   MissionProgress,
   Party,
@@ -22,6 +23,8 @@ import type {
 type Service = "pd" | "glz";
 
 const SYNC_PROGRESS_EVENT = "match-sync";
+const NOT_FOUND_STATUS = "404";
+const LOCKED_SELECTION = "locked";
 const PLAYER_OFFLINE_ERROR = "PLAYER_DOES_NOT_EXIST";
 const GAME_NOT_RUNNING_MESSAGE = "Launch VALORANT to see your party";
 type Method = "GET" | "POST" | "PUT";
@@ -63,6 +66,32 @@ interface RawSeasonInfo {
 
 interface RawPlayerMmr {
   QueueSkills?: Record<string, { SeasonalInfoBySeasonID?: Record<string, RawSeasonInfo> | null } | undefined>;
+}
+
+interface RawLiveIdentity {
+  Incognito?: boolean;
+}
+
+interface RawPregameMatch {
+  MapID: string;
+  AllyTeam: {
+    TeamID: string;
+    Players: { Subject: string; CharacterID: string; CharacterSelectionState: string; PlayerIdentity: RawLiveIdentity }[];
+  };
+}
+
+interface RawCoreGameMatch {
+  MapID: string;
+  Players: { Subject: string; TeamID: string; CharacterID: string; PlayerIdentity: RawLiveIdentity }[];
+}
+
+async function findCurrentMatchId(path: string): Promise<string | null> {
+  try {
+    return (await request<{ MatchID: string }>("glz", "GET", path)).MatchID;
+  } catch (reason) {
+    if (String(reason).startsWith(NOT_FOUND_STATUS)) return null;
+    throw reason;
+  }
 }
 
 interface RawName {
@@ -230,6 +259,41 @@ class LiveRiotClient implements RiotClient {
         competitiveTier: member.CompetitiveTier,
         isOwner: member.IsOwner ?? false,
         isReady: member.IsReady,
+      })),
+    };
+  }
+
+  async getLiveMatch(): Promise<LiveMatch | null> {
+    const coreGameId = await findCurrentMatchId(`/core-game/v1/players/${this.puuid}`);
+    if (coreGameId) {
+      const match = await request<RawCoreGameMatch>("glz", "GET", `/core-game/v1/matches/${coreGameId}`);
+      const ownTeam = match.Players.find((player) => player.Subject === this.puuid)?.TeamID;
+      return {
+        phase: "ingame",
+        mapId: match.MapID,
+        players: match.Players.map((player) => ({
+          puuid: player.Subject,
+          teamId: player.TeamID,
+          isAlly: player.TeamID === ownTeam,
+          agentId: player.CharacterID.toLowerCase() || null,
+          isAgentLocked: true,
+          isNameHidden: player.PlayerIdentity.Incognito ?? false,
+        })),
+      };
+    }
+    const pregameId = await findCurrentMatchId(`/pregame/v1/players/${this.puuid}`);
+    if (!pregameId) return null;
+    const match = await request<RawPregameMatch>("glz", "GET", `/pregame/v1/matches/${pregameId}`);
+    return {
+      phase: "pregame",
+      mapId: match.MapID,
+      players: match.AllyTeam.Players.map((player) => ({
+        puuid: player.Subject,
+        teamId: match.AllyTeam.TeamID,
+        isAlly: true,
+        agentId: player.CharacterID.toLowerCase() || null,
+        isAgentLocked: player.CharacterSelectionState === LOCKED_SELECTION,
+        isNameHidden: player.PlayerIdentity.Incognito ?? false,
       })),
     };
   }
