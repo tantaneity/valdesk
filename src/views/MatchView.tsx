@@ -1,10 +1,80 @@
-import { AsyncContent, RankBadge, RankName } from "../components/ui";
-import { formatMatchDate, formatQueue } from "../format";
+import { AsyncContent, Card, RankBadge, RankName } from "../components/ui";
+import { formatMatchDate, formatPercent, formatQueue } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent } from "../riot/content";
-import type { MatchRow, PlayerName } from "../riot/types";
-import { StatCells } from "./MatchesView";
+import type { Buy, MatchRow, PlayerName, RoundFacts } from "../riot/types";
+import { NOT_APPLICABLE, StatCells } from "./MatchesView";
+
+const REGULATION_HALF = 12;
+const RESULT_LABELS: Record<string, string> = {
+  Elimination: "Elim",
+  Defuse: "Defuse",
+  Detonate: "Spike",
+  "": "Time",
+};
+const BUY_LABELS: Record<Buy, string> = { pistol: "P", eco: "E", half: "H", full: "F" };
+const BUY_NAMES: Record<Buy, string> = { pistol: "pistol", eco: "eco", half: "half buy", full: "full buy" };
+
+function describeRound(round: RoundFacts): string {
+  const parts = [
+    `Round ${round.number + 1}: ${round.won ? "won" : "lost"} by ${RESULT_LABELS[round.result] ?? round.result}`,
+    round.side ? `on ${round.side}` : "",
+    `${round.kills} kill${round.kills === 1 ? "" : "s"}`,
+    round.died ? (round.traded ? "died, traded" : "died") : "survived",
+    round.clutchOpponents ? `1v${round.clutchOpponents} clutch ${round.won ? "won" : "lost"}` : "",
+    `${BUY_NAMES[round.teamBuy]} vs ${BUY_NAMES[round.enemyBuy]}`,
+  ];
+  return parts.filter(Boolean).join(" · ");
+}
+
+function RoundCell({ round }: { round: RoundFacts }) {
+  return (
+    <div className={round.won ? "round won" : "round"} title={describeRound(round)}>
+      <span className="round-number">{round.number + 1}</span>
+      <span className="round-result">{RESULT_LABELS[round.result] ?? round.result}</span>
+      <span className="round-kills">
+        {Array.from({ length: round.kills }, (_, index) => (
+          <i key={index} />
+        ))}
+        {round.died && <b className={round.traded ? "traded" : ""}>×</b>}
+      </span>
+      <span className="round-buy">
+        {BUY_LABELS[round.teamBuy]}
+        <span className="muted">{BUY_LABELS[round.enemyBuy]}</span>
+      </span>
+      {round.clutchOpponents && <span className="round-clutch">1v{round.clutchOpponents}</span>}
+    </div>
+  );
+}
+
+function RoundTimeline({ rounds, isOwn }: { rounds: RoundFacts[]; isOwn: boolean }) {
+  if (rounds.length === 0) return null;
+  const halves = Array.from({ length: Math.ceil(rounds.length / REGULATION_HALF) }, (_, index) =>
+    rounds.slice(index * REGULATION_HALF, (index + 1) * REGULATION_HALF),
+  );
+  return (
+    <Card title="Rounds">
+      <div className="round-strip">
+        {halves.map((half) => (
+          <div key={half[0].number} className="round-half">
+            <span className="label">{half[0].side ?? ""}</span>
+            <div className="round-cells">
+              {half.map((round) => (
+                <RoundCell key={round.number} round={round} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="muted round-legend">
+        Filled rounds were won by {isOwn ? "your" : "their"} team. Dots are {isOwn ? "your" : "their"} kills, × a
+        death (faded if traded). The letters are the team buy against the enemy buy: pistol, eco, half, full. Hover
+        a round for the details.
+      </p>
+    </Card>
+  );
+}
 
 interface TeamTableProps {
   players: MatchRow[];
@@ -12,6 +82,7 @@ interface TeamTableProps {
   agentsById: Map<string, Agent>;
   focusPuuid: string;
   ownPuuid: string;
+  kastByPuuid: Map<string, number>;
 }
 
 function teamLabel(players: MatchRow[], focusPuuid: string, ownPuuid: string): string {
@@ -19,7 +90,7 @@ function teamLabel(players: MatchRow[], focusPuuid: string, ownPuuid: string): s
   return focusPuuid === ownPuuid ? "Your team" : "Their team";
 }
 
-function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid }: TeamTableProps) {
+function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuuid }: TeamTableProps) {
   const navigator = useNavigator();
   const [first] = players;
   return (
@@ -40,6 +111,7 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid }: TeamTab
             <th>ADR</th>
             <th>HS</th>
             <th>FK / FD</th>
+            <th>KAST</th>
           </tr>
         </thead>
         <tbody>
@@ -72,6 +144,7 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid }: TeamTab
                   {player.kills} / {player.deaths} / {player.assists}
                 </td>
                 <StatCells match={player} />
+                <td>{kastByPuuid.has(player.puuid) ? formatPercent(kastByPuuid.get(player.puuid) ?? 0) : NOT_APPLICABLE}</td>
               </tr>
             );
           })}
@@ -98,15 +171,22 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
       fetchMapsByUrl(),
       fetchAgentsById(),
     ]);
-    const names = players.length > 0 ? await client.getNames(players.map((player) => player.puuid)) : new Map();
-    return [players, mapsByUrl, agentsById, names] as const;
-  }, [client, matchId]);
+    if (players.length === 0) return [players, mapsByUrl, agentsById, new Map(), null] as const;
+    const [names, rounds] = await Promise.all([
+      client.getNames(players.map((player) => player.puuid)),
+      client.getMatchRounds(matchId, focusPuuid),
+    ]);
+    return [players, mapsByUrl, agentsById, names, rounds] as const;
+  }, [client, matchId, focusPuuid]);
 
   return (
     <AsyncContent state={scoreboard} skeletonRows={10}>
-      {([players, mapsByUrl, agentsById, names]) => {
-        if (players.length === 0) return <p className="empty-note">This match is not in the database yet.</p>;
+      {([players, mapsByUrl, agentsById, names, rounds]) => {
+        if (players.length === 0 || !rounds) return <p className="empty-note">This match is not in the database yet.</p>;
         const [first] = players;
+        const kastByPuuid = new Map(
+          first.roundsPlayed > 1 ? rounds.kast.map((entry) => [entry.puuid, entry.kast] as const) : [],
+        );
         return (
           <div className="stack">
             <p className="match-heading">
@@ -115,6 +195,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
                 {formatQueue(first.queueId)} · {formatMatchDate(first.startedAt)}
               </span>
             </p>
+            {first.roundsPlayed > 1 && <RoundTimeline rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}
             {splitTeams(players, focusPuuid).map((team) => (
               <TeamTable
                 key={team[0].teamId}
@@ -123,6 +204,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
                 agentsById={agentsById}
                 focusPuuid={focusPuuid}
                 ownPuuid={client.puuid}
+                kastByPuuid={kastByPuuid}
               />
             ))}
           </div>

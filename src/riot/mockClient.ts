@@ -1,7 +1,11 @@
 import { WEEKLY_MISSION_TYPE } from "../constants";
 import { fetchAgents, fetchMaps, fetchSeasons, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
 import type {
+  Buy,
   Insights,
+  MatchRounds,
+  RoundFacts,
+  RoundStats,
   LiveMatch,
   MatchRow,
   MissionProgress,
@@ -36,6 +40,58 @@ const MATCH_GAP_MS = 5.5 * SECONDS_PER_HOUR * 1000;
 const WEEKLY_PROGRESS_SHARE = [0.66, 0.4, 1];
 
 const DEMO_MATCH_COUNT = 24;
+const DEMO_HALF = 12;
+const DEMO_ROUND_STRIDE = 7;
+const DEMO_TOP_KAST = 0.82;
+const DEMO_KAST_STEP = 0.03;
+const DEMO_ROUND_RESULTS = ["Elimination", "Defuse", "Elimination", "Detonate", "Elimination", ""];
+const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "eco", "full"];
+const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
+const DEMO_ROUND_STATS: RoundStats = {
+  matches: 24,
+  rounds: 498,
+  kastRounds: 361,
+  deaths: 352,
+  tradedDeaths: 91,
+  sides: [
+    { key: "attack", rounds: 251, won: 118 },
+    { key: "defense", rounds: 247, won: 136 },
+  ],
+  openings: [
+    { key: "myKill", rounds: 61, won: 44 },
+    { key: "teamKill", rounds: 189, won: 121 },
+    { key: "myDeath", rounds: 48, won: 15 },
+    { key: "teamDeath", rounds: 200, won: 74 },
+  ],
+  economy: [
+    { key: "pistol", rounds: 48, won: 27 },
+    { key: "eco", rounds: 52, won: 9 },
+    { key: "half", rounds: 131, won: 58 },
+    { key: "full", rounds: 267, won: 160 },
+  ],
+  clutches: [
+    { key: "1", rounds: 14, won: 8 },
+    { key: "2", rounds: 11, won: 3 },
+    { key: "3", rounds: 8, won: 1 },
+    { key: "4", rounds: 5, won: 0 },
+    { key: "5", rounds: 2, won: 0 },
+  ],
+  multikills: [
+    { key: "2", rounds: 71, won: 49 },
+    { key: "3", rounds: 26, won: 22 },
+    { key: "4", rounds: 7, won: 7 },
+    { key: "5", rounds: 1, won: 1 },
+  ],
+  weapons: [
+    { item: DEMO_VANDAL, kills: 231 },
+    { item: "ee8e8d15-496b-07ac-e5f6-8fae5d4c7b1a", kills: 64 },
+    { item: "e336c6b8-418d-9340-d77f-7a9e4cfe0702", kills: 38 },
+    { item: "462080d1-4035-2937-7c09-27aa2a5c27a7", kills: 27 },
+    { item: "1baa85b4-4c70-1284-64bb-6481dfc3bb4e", kills: 22 },
+    { item: "a03b24d3-4319-996d-0f8c-94bbfba1dfc7", kills: 9 },
+    { item: "ability", kills: 8 },
+  ],
+};
 const DEMO_AGENT_POOL = 4;
 const DEMO_SYNC_STEP_MS = 120;
 const DEMO_SYNC_STEPS = 6;
@@ -320,6 +376,37 @@ export class MockRiotClient implements RiotClient {
 
   async getInsights(): Promise<Insights> {
     return DEMO_INSIGHTS;
+  }
+
+  async getRoundStats(): Promise<RoundStats> {
+    return DEMO_ROUND_STATS;
+  }
+
+  async getMatchRounds(matchId: string): Promise<MatchRounds> {
+    const players = await this.getScoreboard(matchId);
+    const [match] = players;
+    const total = match.roundsWon + match.roundsLost;
+    const rounds = Array.from({ length: total }, (_, index): RoundFacts => {
+      const won = (index * DEMO_ROUND_STRIDE) % total < match.roundsWon;
+      const kills = (index * 7) % 4;
+      return {
+        number: index,
+        side: index < DEMO_HALF ? "defense" : "attack",
+        won,
+        result: DEMO_ROUND_RESULTS[index % DEMO_ROUND_RESULTS.length],
+        plantSite: index % 2 === 0 ? "A" : "B",
+        kills,
+        died: index % 2 === 1,
+        traded: index % 4 === 1,
+        kast: kills > 0 || index % 2 === 0,
+        clutchOpponents: index % 9 === 4 ? 2 : null,
+        opening: null,
+        teamBuy: index === 0 || index === DEMO_HALF ? "pistol" : DEMO_ROUND_BUYS[index % DEMO_ROUND_BUYS.length],
+        enemyBuy: index === 0 || index === DEMO_HALF ? "pistol" : DEMO_ROUND_BUYS[(index + 3) % DEMO_ROUND_BUYS.length],
+        killItems: Array.from({ length: kills }, () => DEMO_VANDAL),
+      };
+    });
+    return { rounds, kast: players.map((player, index) => ({ puuid: player.puuid, kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP })) };
   }
 
   private async pickCards(count: number) {

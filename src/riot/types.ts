@@ -190,4 +190,57 @@ export interface RiotClient {
   getNames(puuids: string[]): Promise<Map<string, PlayerName>>;
   syncPlayer(puuid: string): Promise<SyncReport>;
   getInsights(): Promise<Insights>;
+  getRoundStats(puuid?: string): Promise<RoundStats>;
+  getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
+}
+
+export type Side = "attack" | "defense";
+export type Buy = "pistol" | "eco" | "half" | "full";
+export type Opening = "myKill" | "myDeath" | "teamKill" | "teamDeath";
+
+export interface RoundFacts {
+  number: number;
+  side: Side | null;
+  won: boolean;
+  result: string;
+  plantSite: string;
+  kills: number;
+  died: boolean;
+  traded: boolean;
+  kast: boolean;
+  clutchOpponents: number | null;
+  opening: Opening | null;
+  teamBuy: Buy;
+  enemyBuy: Buy;
+  killItems: string[];
+}
+
+export interface Tally {
+  key: string;
+  rounds: number;
+  won: number;
+}
+
+export interface ItemKills {
+  item: string;
+  kills: number;
+}
+
+export interface RoundStats {
+  matches: number;
+  rounds: number;
+  kastRounds: number;
+  deaths: number;
+  tradedDeaths: number;
+  sides: Tally[];
+  openings: Tally[];
+  economy: Tally[];
+  clutches: Tally[];
+  multikills: Tally[];
+  weapons: ItemKills[];
+}
+
+export interface MatchRounds {
+  rounds: RoundFacts[];
+  kast: { puuid: string; kast: number }[];
 }

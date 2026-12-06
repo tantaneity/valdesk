@@ -4,6 +4,8 @@ import { listen } from "@tauri-apps/api/event";
 import { COMPETITIVE_QUEUE, CURRENCY, MATCHMAKING_STATE, RANKED_HISTORY_SIZE } from "../constants";
 import type {
   Insights,
+  MatchRounds,
+  RoundStats,
   LiveMatch,
   MatchRow,
   MissionProgress,
@@ -368,6 +370,14 @@ class LiveRiotClient implements RiotClient {
 
   getInsights(): Promise<Insights> {
     return invoke<Insights>("get_insights");
+  }
+
+  getRoundStats(puuid?: string): Promise<RoundStats> {
+    return invoke<RoundStats>("get_round_stats", { puuid: puuid ?? null });
+  }
+
+  getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds> {
+    return invoke<MatchRounds>("get_match_rounds", { matchId, puuid });
   }
 
   private async fetchNames(puuids: string[]): Promise<Map<string, RawName>> {

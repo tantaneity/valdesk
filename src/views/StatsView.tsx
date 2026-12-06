@@ -1,0 +1,284 @@
+import { AsyncContent, Card } from "../components/ui";
+import { COMPETITIVE_QUEUE } from "../constants";
+import { formatDecimal, formatPercent } from "../format";
+import { useAsync, useRiotClient, useSync } from "../hooks";
+import { fetchWeaponsById } from "../riot/content";
+import type { Weapon } from "../riot/content";
+import type { ItemKills, MatchRow, RoundStats, Tally } from "../riot/types";
+import { isRoundBased, perRound } from "./MatchesView";
+
+const TREND_MATCHES = 30;
+const TREND_WINDOW = 5;
+const CHART_WIDTH = 640;
+const CHART_HEIGHT = 170;
+const CHART_PADDING = 14;
+const AXIS_GUTTER = 40;
+const AXIS_LABEL_OFFSET = 4;
+const ROUNDS_PER_HUNDRED = 100;
+const WEAPON_ROWS = 8;
+const STAT_MATCH_LIMIT = 200;
+
+const TALLY_LABELS: Record<string, string> = {
+  attack: "Attack",
+  defense: "Defense",
+  myKill: "You took first blood",
+  teamKill: "A teammate took first blood",
+  myDeath: "You died first",
+  teamDeath: "A teammate died first",
+  pistol: "Pistol",
+  eco: "Eco",
+  half: "Half buy",
+  full: "Full buy",
+};
+
+const TALLY_HINTS: Record<string, string> = {
+  eco: "team loadout under 2000",
+  half: "2000 to 3900",
+  full: "3900 and up",
+};
+
+const MULTIKILL_LABELS: Record<string, string> = { "2": "2K", "3": "3K", "4": "4K", "5": "Ace" };
+const DAMAGE_TYPE_LABELS: Record<string, string> = {
+  ability: "Abilities",
+  bomb: "Spike",
+  fall: "Fall damage",
+  melee: "Melee",
+};
+
+const share = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
+const tallyOf = (tallies: Tally[], key: string) => tallies.find((tally) => tally.key === key);
+
+interface RateRow {
+  key: string;
+  label: string;
+  hint?: string;
+  rounds: number;
+  won: number;
+}
+
+interface RateTableProps {
+  rows: RateRow[];
+  baseline: number | null;
+  unit?: string;
+}
+
+function rateTone(winRate: number, baseline: number | null, isEmpty: boolean): string {
+  if (isEmpty || baseline === null) return isEmpty ? "muted" : "";
+  return winRate >= baseline ? "gain" : "drop";
+}
+
+function RateTable({ rows, baseline, unit = "rounds" }: RateTableProps) {
+  return (
+    <div className="rate-table">
+      {rows.map((row) => {
+        const winRate = share(row.won, row.rounds);
+        const isEmpty = row.rounds === 0;
+        return (
+          <div key={row.key} className="rate-row">
+            <div>
+              <span>{row.label}</span>
+              {row.hint && <small className="muted">{row.hint}</small>}
+            </div>
+            <span className="muted">
+              {row.won} / {row.rounds} {unit}
+            </span>
+            <strong className={rateTone(winRate, baseline, isEmpty)}>
+              {isEmpty ? "·" : formatPercent(winRate)}
+            </strong>
+            <div className="rate-bar">
+              <span style={{ width: `${winRate * 100}%` }} />
+              {baseline !== null && <i style={{ left: `${baseline * 100}%` }} />}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function toRows(tallies: Tally[], labels: Record<string, string>, hints: Record<string, string> = {}): RateRow[] {
+  return tallies.map((tally) => ({ ...tally, label: labels[tally.key] ?? tally.key, hint: hints[tally.key] }));
+}
+
+function Headline({ stats }: { stats: RoundStats }) {
+  const myKill = tallyOf(stats.openings, "myKill")?.rounds ?? 0;
+  const myDeath = tallyOf(stats.openings, "myDeath")?.rounds ?? 0;
+  const clutchAttempts = stats.clutches.reduce((total, tally) => total + tally.rounds, 0);
+  const clutchesWon = stats.clutches.reduce((total, tally) => total + tally.won, 0);
+  const attack = tallyOf(stats.sides, "attack");
+  const defense = tallyOf(stats.sides, "defense");
+  const figures = [
+    { label: "KAST", value: formatPercent(share(stats.kastRounds, stats.rounds)), hint: "rounds with a kill, assist, survival or trade" },
+    { label: "deaths traded", value: formatPercent(share(stats.tradedDeaths, stats.deaths)), hint: "a teammate killed your killer within 5 s" },
+    { label: "opening duels won", value: formatPercent(share(myKill, myKill + myDeath)), hint: `${myKill} won, ${myDeath} lost` },
+    { label: "attack rounds won", value: formatPercent(share(attack?.won ?? 0, attack?.rounds ?? 0)), hint: `${attack?.rounds ?? 0} rounds` },
+    { label: "defense rounds won", value: formatPercent(share(defense?.won ?? 0, defense?.rounds ?? 0)), hint: `${defense?.rounds ?? 0} rounds` },
+    { label: "clutches won", value: `${clutchesWon} / ${clutchAttempts}`, hint: "last alive with enemies standing" },
+  ];
+  return (
+    <div className="summary-strip">
+      {figures.map((figure) => (
+        <div key={figure.label} title={figure.hint}>
+          <strong>{figure.value}</strong>
+          <span className="label">{figure.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function MultikillGrid({ stats }: { stats: RoundStats }) {
+  return (
+    <div className="multikill-grid">
+      {stats.multikills.map((tally) => (
+        <div key={tally.key}>
+          <strong>{tally.rounds}</strong>
+          <span className="label">{MULTIKILL_LABELS[tally.key] ?? tally.key}</span>
+          <small className="muted">
+            {formatDecimal(share(tally.rounds, stats.rounds) * ROUNDS_PER_HUNDRED)} per 100 rounds
+          </small>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function itemName(item: ItemKills, weaponsById: Map<string, Weapon>): string {
+  return weaponsById.get(item.item)?.displayName ?? DAMAGE_TYPE_LABELS[item.item] ?? "Other";
+}
+
+function WeaponList({ weapons, weaponsById }: { weapons: ItemKills[]; weaponsById: Map<string, Weapon> }) {
+  const totalKills = weapons.reduce((total, weapon) => total + weapon.kills, 0);
+  const top = weapons[0]?.kills ?? 0;
+  return (
+    <div className="weapon-list">
+      {weapons.slice(0, WEAPON_ROWS).map((weapon) => {
+        const icon = weaponsById.get(weapon.item)?.displayIcon;
+        return (
+          <div key={weapon.item} className="weapon-row">
+            <span className="weapon-icon">{icon && <img src={icon} alt="" />}</span>
+            <span>{itemName(weapon, weaponsById)}</span>
+            <div className="share-bar">
+              <span style={{ width: `${share(weapon.kills, top) * 100}%` }} />
+            </div>
+            <strong>{weapon.kills}</strong>
+            <span className="muted">{formatPercent(share(weapon.kills, totalKills))}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function rollingAverage(values: number[], window: number): number[] {
+  return values.map((_, index) => {
+    const slice = values.slice(Math.max(0, index - window + 1), index + 1);
+    return slice.reduce((total, value) => total + value, 0) / slice.length;
+  });
+}
+
+function TrendChart({ matches }: { matches: MatchRow[] }) {
+  const games = matches.filter(isRoundBased).slice(0, TREND_MATCHES).reverse();
+  if (games.length < TREND_WINDOW) return <p className="empty-note">The form chart needs a few more ranked games.</p>;
+  const scores = games.map((game) => perRound(game.score, game));
+  const average = rollingAverage(scores, TREND_WINDOW);
+  const low = Math.min(...scores);
+  const high = Math.max(...scores);
+  const x = (index: number) =>
+    AXIS_GUTTER + (index / (games.length - 1)) * (CHART_WIDTH - AXIS_GUTTER - CHART_PADDING);
+  const y = (value: number) =>
+    CHART_HEIGHT - CHART_PADDING - share(value - low, high - low) * (CHART_HEIGHT - CHART_PADDING * 2);
+  const overall = scores.reduce((total, value) => total + value, 0) / scores.length;
+  return (
+    <figure className="trend">
+      <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label="ACS per ranked game">
+        {[high, overall, low].map((value) => (
+          <text key={value} className="trend-axis" x={0} y={y(value) + AXIS_LABEL_OFFSET}>
+            {formatDecimal(value, 0)}
+          </text>
+        ))}
+        <line className="trend-mean" x1={AXIS_GUTTER} x2={CHART_WIDTH - CHART_PADDING} y1={y(overall)} y2={y(overall)} />
+        <polyline className="trend-line" points={average.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
+        {games.map((game, index) => (
+          <circle key={game.matchId} className={game.won ? "trend-dot win" : "trend-dot"} cx={x(index)} cy={y(scores[index])} r={4}>
+            <title>
+              {formatDecimal(scores[index], 0)} ACS · {game.won ? "won" : "lost"} {game.roundsWon}–{game.roundsLost}
+            </title>
+          </circle>
+        ))}
+      </svg>
+      <figcaption className="muted">
+        ACS in your last {games.length} ranked games, oldest on the left. The line is a {TREND_WINDOW} game average,
+        the dashes your mean of {formatDecimal(overall, 0)}. Filled dots are wins.
+      </figcaption>
+    </figure>
+  );
+}
+
+export function RoundStatsPanel({ puuid }: { puuid: string }) {
+  const client = useRiotClient();
+  const { dataVersion } = useSync();
+  const state = useAsync(
+    () =>
+      Promise.all([
+        client.getRoundStats(puuid),
+        fetchWeaponsById(),
+        client.getMatches(STAT_MATCH_LIMIT, puuid),
+      ]),
+    [client, puuid, dataVersion],
+  );
+
+  return (
+    <AsyncContent state={state} skeletonRows={6}>
+      {([stats, weaponsById, matches]) => {
+        if (stats.rounds === 0) return <p className="empty-note">No ranked rounds saved yet, so nothing to break down.</p>;
+        const baseline = share(
+          stats.sides.reduce((total, tally) => total + tally.won, 0),
+          stats.sides.reduce((total, tally) => total + tally.rounds, 0),
+        );
+        const ranked = matches.filter((match) => match.queueId === COMPETITIVE_QUEUE);
+        return (
+          <div className="stack">
+            <p className="muted stats-scope">
+              {stats.rounds} rounds from {stats.matches} ranked matches. Green means above your usual{" "}
+              {formatPercent(baseline)} round win rate, the tick on each bar marks it.
+            </p>
+            <Headline stats={stats} />
+            <div className="columns">
+              <Card title="Sides">
+                <RateTable rows={toRows(stats.sides, TALLY_LABELS)} baseline={baseline} />
+              </Card>
+              <Card title="Opening duel">
+                <RateTable rows={toRows(stats.openings, TALLY_LABELS)} baseline={baseline} />
+              </Card>
+              <Card title="Economy">
+                <RateTable rows={toRows(stats.economy, TALLY_LABELS, TALLY_HINTS)} baseline={baseline} />
+              </Card>
+              <Card title="Clutches">
+                <RateTable
+                  rows={stats.clutches.map((tally) => ({ ...tally, label: `1v${tally.key}` }))}
+                  baseline={null}
+                  unit="won"
+                />
+              </Card>
+              <Card title="Multikill rounds">
+                <MultikillGrid stats={stats} />
+              </Card>
+              <Card title="Kills by weapon">
+                <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
+              </Card>
+            </div>
+            <Card title="Form">
+              <TrendChart matches={ranked} />
+            </Card>
+          </div>
+        );
+      }}
+    </AsyncContent>
+  );
+}
+
+export function StatsView() {
+  const client = useRiotClient();
+  return <RoundStatsPanel puuid={client.puuid} />;
+}

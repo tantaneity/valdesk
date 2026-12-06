@@ -23,12 +23,14 @@ import { MatchesView } from "./views/MatchesView";
 import { MatchView } from "./views/MatchView";
 import { PlayerView } from "./views/PlayerView";
 import { ProfileView } from "./views/ProfileView";
+import { StatsView } from "./views/StatsView";
 import { StoreView } from "./views/StoreView";
 
 const ROUTES = [
   { id: "live", label: "Live", view: LiveView },
   { id: "profile", label: "Profile", view: ProfileView },
   { id: "matches", label: "Matches", view: MatchesView },
+  { id: "stats", label: "Stats", view: StatsView },
   { id: "store", label: "Store", view: StoreView },
 ] as const satisfies readonly { id: string; label: string; view: () => ReactNode }[];
 

@@ -1,6 +1,7 @@
 import { useAsync, useRiotClient } from "../hooks";
 import { MatchHistory } from "./MatchesView";
 import { RankHero, SeasonsCard } from "./ProfileView";
+import { RoundStatsPanel } from "./StatsView";
 
 export function PlayerView({ puuid }: { puuid: string }) {
   const client = useRiotClient();
@@ -18,7 +19,10 @@ export function PlayerView({ puuid }: { puuid: string }) {
       {playerSync.isLoading ? (
         <p className="empty-note">Pulling their last matches…</p>
       ) : (
-        <MatchHistory puuid={puuid} emptyNote="No matches found for this player." />
+        <>
+          <RoundStatsPanel puuid={puuid} />
+          <MatchHistory puuid={puuid} emptyNote="No matches found for this player." />
+        </>
       )}
     </div>
   );

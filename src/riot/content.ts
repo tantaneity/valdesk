@@ -78,6 +78,12 @@ export interface Currency {
   displayIcon: string;
 }
 
+export interface Weapon {
+  uuid: string;
+  displayName: string;
+  displayIcon: string;
+}
+
 interface CompetitiveTierTable {
   tiers: CompetitiveTier[];
 }
@@ -118,6 +124,7 @@ export const fetchMaps = () => fetchContent<GameMap[]>("/maps");
 export const fetchMissions = () => fetchContent<Mission[]>("/missions");
 export const fetchLevelBorders = () => fetchContent<LevelBorder[]>("/levelborders");
 export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
+export const fetchWeapons = () => fetchContent<Weapon[]>("/weapons");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 
 export async function fetchCompetitiveTiers(): Promise<Map<number, CompetitiveTier>> {
@@ -144,4 +151,8 @@ export async function fetchSeasonsById(): Promise<Map<string, Season>> {
 
 export async function fetchCurrenciesById(): Promise<Map<string, Currency>> {
   return indexBy(await fetchCurrencies(), (currency) => currency.uuid);
+}
+
+export async function fetchWeaponsById(): Promise<Map<string, Weapon>> {
+  return indexBy(await fetchWeapons(), (weapon) => weapon.uuid.toLowerCase());
 }
