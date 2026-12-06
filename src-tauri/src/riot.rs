@@ -15,6 +15,7 @@ const GLZ_MARKER: &str = "https://glz-";
 const GLZ_REGION_END: &str = "-1.";
 const PVP_DOMAIN: &str = ".a.pvp.net";
 const LOCKFILE_FIELD_COUNT: usize = 5;
+const DEBUG_BODY_PREVIEW_CHARS: usize = 600;
 const CLIENT_PLATFORM: &str = "ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0Zm9ybU9TVmVyc2lvbiI6ICIxMC4wLjE5MDQyLjEuMjU2LjY0Yml0IiwNCgkicGxhdGZvcm1DaGlwc2V0IjogIlVua25vd24iDQp9";
 
 #[derive(Debug, PartialEq)]
@@ -101,14 +102,18 @@ fn local_app_data() -> Result<PathBuf, String> {
         .map_err(|_| "Riot Client not found on this machine".to_string())
 }
 
-pub async fn read_json<T: for<'de> Deserialize<'de>>(response: reqwest::Response) -> Result<T, String> {
-    let status = response.status();
-    let text = response.text().await.map_err(|error| error.to_string())?;
+fn parse_body<T: for<'de> Deserialize<'de>>(status: reqwest::StatusCode, text: &str) -> Result<T, String> {
     if !status.is_success() {
         return Err(format!("{status}: {text}"));
     }
-    let body = if text.trim().is_empty() { "null" } else { &text };
+    let body = if text.trim().is_empty() { "null" } else { text };
     serde_json::from_str(body).map_err(|error| format!("bad JSON ({error}): {text}"))
+}
+
+pub async fn read_json<T: for<'de> Deserialize<'de>>(response: reqwest::Response) -> Result<T, String> {
+    let status = response.status();
+    let text = response.text().await.map_err(|error| error.to_string())?;
+    parse_body(status, &text)
 }
 
 async fn fetch_client_version(http: &reqwest::Client) -> Result<String, String> {
@@ -233,10 +238,10 @@ impl RiotSession {
         body: Option<Value>,
     ) -> Result<Value, String> {
         let tokens = self.tokens().await?;
-        let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
+        let http_method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
         let mut request = self
             .http
-            .request(method, format!("{}{path}", self.base_url(service)))
+            .request(http_method, format!("{}{path}", self.base_url(service)))
             .bearer_auth(&tokens.access_token)
             .header("X-Riot-Entitlements-JWT", &tokens.entitlements_token)
             .header("X-Riot-ClientPlatform", CLIENT_PLATFORM)
@@ -244,7 +249,14 @@ impl RiotSession {
         if let Some(body) = body {
             request = request.json(&body);
         }
-        read_json(request.send().await.map_err(|error| error.to_string())?).await
+        let response = request.send().await.map_err(|error| error.to_string())?;
+        let status = response.status();
+        let text = response.text().await.map_err(|error| error.to_string())?;
+        if cfg!(debug_assertions) {
+            let preview: String = text.chars().take(DEBUG_BODY_PREVIEW_CHARS).collect();
+            eprintln!("[riot] {method} {path} -> {status} {preview}");
+        }
+        parse_body(status, &text)
     }
 }
 
