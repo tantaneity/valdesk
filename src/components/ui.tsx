@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import type { AsyncState } from "../hooks";
 import { useAsync } from "../hooks";
 import { formatTitleCase } from "../format";
-import { fetchCompetitiveTiers, fetchCurrenciesById, fetchPlayerCard } from "../riot/content";
+import { fetchCompetitiveTiers, fetchCurrenciesById, fetchLevelBorders, fetchPlayerCard } from "../riot/content";
+import type { LevelBorder } from "../riot/content";
 
 const ICON_PATHS = {
   refresh: "M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4",
@@ -78,6 +79,41 @@ export function PlayerCardArt({ cardId, variant }: { cardId: string; variant: "s
     return <div className={`card-art card-art-${variant} card-art-empty`} />;
   }
   return <img className={`card-art card-art-${variant}`} src={card.data[variant]} alt={card.data.displayName} />;
+}
+
+function pickLevelBorder(borders: LevelBorder[], borderId: string | null, level: number): LevelBorder | undefined {
+  const preferred = borders.find((border) => border.uuid === borderId);
+  if (preferred) return preferred;
+  return [...borders]
+    .filter((border) => border.startingLevel <= level)
+    .sort((left, right) => right.startingLevel - left.startingLevel)[0];
+}
+
+interface PlayerBannerProps {
+  cardId: string;
+  level: number;
+  levelBorderId: string | null;
+}
+
+export function PlayerBanner({ cardId, level, levelBorderId }: PlayerBannerProps) {
+  const card = useAsync(async () => (cardId ? fetchPlayerCard(cardId) : null), [cardId]);
+  const borders = useAsync(fetchLevelBorders, []);
+  const border = borders.data ? pickLevelBorder(borders.data, levelBorderId, level) : undefined;
+  return (
+    <div className="banner-vertical">
+      <div className="banner-frame">
+        {card.data && <img className="banner-art" src={card.data.largeArt} alt={card.data.displayName} />}
+      </div>
+      {level > 0 && (
+        <span
+          className="level-plate"
+          style={border ? { backgroundImage: `url(${border.levelNumberAppearance})` } : { backgroundColor: "var(--ink)" }}
+        >
+          {level}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export function RankBadge({ tier, size }: { tier: number; size: "small" | "large" }) {

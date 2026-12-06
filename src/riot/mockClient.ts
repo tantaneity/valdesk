@@ -140,6 +140,7 @@ export class MockRiotClient implements RiotClient {
       accountLevel: 287,
       playerCardId: card.uuid,
       playerTitleId: DEMO_TITLE_ID,
+      levelBorderId: null,
     };
   }
 

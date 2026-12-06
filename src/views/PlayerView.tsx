@@ -6,18 +6,12 @@ export function PlayerView({ puuid }: { puuid: string }) {
   const client = useRiotClient();
   const history = useAsync(() => client.getRankedHistory(puuid), [client, puuid]);
   const playerSync = useAsync(() => client.syncPlayer(puuid), [client, puuid]);
-  const name = useAsync(async () => (await client.getNames([puuid])).get(puuid) ?? null, [client, puuid]);
+  const identity = useAsync(() => client.getIdentity(puuid), [client, puuid]);
 
   return (
     <div className="stack">
-      {name.data?.gameName && (
-        <p className="match-heading">
-          <strong>{name.data.gameName}</strong>
-          <span className="muted">#{name.data.tagLine}</span>
-        </p>
-      )}
       <div className="columns">
-        <RankHero latest={history.data?.[0]} meta={null} titleId={null} />
+        <RankHero identity={identity.data} latest={history.data?.[0]} />
         <SeasonsCard puuid={puuid} />
       </div>
       {playerSync.error && <p className="error-text">{playerSync.error}</p>}

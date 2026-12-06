@@ -101,7 +101,14 @@ interface RawName {
 }
 
 interface RawLoadout {
-  Identity: { PlayerCardID: string; PlayerTitleID: string };
+  Identity: { PlayerCardID: string; PlayerTitleID: string; PreferredLevelBorderID?: string };
+}
+
+interface SavedPlayerCard {
+  cardId: string;
+  titleId: string;
+  accountLevel: number;
+  levelBorderId: string | null;
 }
 
 interface RawAccountXp {
@@ -161,7 +168,8 @@ class LiveRiotClient implements RiotClient {
     this.puuid = puuid;
   }
 
-  async getIdentity(): Promise<PlayerIdentity> {
+  async getIdentity(puuid = this.puuid): Promise<PlayerIdentity> {
+    if (puuid !== this.puuid) return this.getOtherIdentity(puuid);
     const [names, loadout, accountXp] = await Promise.all([
       this.fetchNames([this.puuid]),
       request<RawLoadout>("pd", "GET", `/personalization/v3/players/${this.puuid}/playerloadout`),
@@ -175,6 +183,24 @@ class LiveRiotClient implements RiotClient {
       accountLevel: accountXp.Progress.Level,
       playerCardId: loadout.Identity.PlayerCardID,
       playerTitleId: loadout.Identity.PlayerTitleID,
+      levelBorderId: loadout.Identity.PreferredLevelBorderID ?? null,
+    };
+  }
+
+  private async getOtherIdentity(puuid: string): Promise<PlayerIdentity> {
+    const [names, card] = await Promise.all([
+      this.fetchNames([puuid]),
+      invoke<SavedPlayerCard | null>("get_player_card", { puuid }),
+    ]);
+    const name = names.get(puuid);
+    return {
+      puuid,
+      gameName: name?.GameName ?? "",
+      tagLine: name?.TagLine ?? "",
+      accountLevel: card?.accountLevel ?? 0,
+      playerCardId: card?.cardId ?? "",
+      playerTitleId: card?.titleId ?? "",
+      levelBorderId: card?.levelBorderId ?? null,
     };
   }
 

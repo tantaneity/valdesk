@@ -18,6 +18,13 @@ export interface PlayerCard {
   displayName: string;
   smallArt: string;
   wideArt: string;
+  largeArt: string;
+}
+
+export interface LevelBorder {
+  uuid: string;
+  startingLevel: number;
+  levelNumberAppearance: string;
 }
 
 export interface PlayerTitle {
@@ -109,6 +116,7 @@ export const fetchSkins = () => fetchContent<Skin[]>("/weapons/skins");
 export const fetchPlayerCards = () => fetchContent<PlayerCard[]>("/playercards");
 export const fetchMaps = () => fetchContent<GameMap[]>("/maps");
 export const fetchMissions = () => fetchContent<Mission[]>("/missions");
+export const fetchLevelBorders = () => fetchContent<LevelBorder[]>("/levelborders");
 export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 

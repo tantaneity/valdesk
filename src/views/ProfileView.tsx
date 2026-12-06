@@ -1,4 +1,4 @@
-import { AsyncContent, Card, IconButton, RankBadge, RankName } from "../components/ui";
+import { AsyncContent, Card, IconButton, PlayerBanner, RankBadge, RankName } from "../components/ui";
 import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchMapsByUrl, fetchPlayerTitle, fetchSeasonsById } from "../riot/content";
@@ -6,6 +6,7 @@ import type { Season } from "../riot/content";
 import type {
   Insights,
   MmrEstimate,
+  PlayerIdentity,
   RankTarget,
   RankedUpdate,
   SeasonResult,
@@ -23,27 +24,40 @@ const MMR_STATEMENTS: Record<MmrEstimate["verdict"], [string, string, string]> =
 };
 
 interface RankHeroProps {
+  identity: PlayerIdentity | null;
   latest: RankedUpdate | undefined;
-  meta: string | null;
-  titleId: string | null;
 }
 
-export function RankHero({ latest, meta, titleId }: RankHeroProps) {
+export function RankHero({ identity, latest }: RankHeroProps) {
+  const titleId = identity?.playerTitleId;
   const title = useAsync(async () => (titleId ? fetchPlayerTitle(titleId) : null), [titleId]);
   const tier = latest?.tierAfter ?? 0;
   const rankedRating = latest?.rankedRatingAfter ?? 0;
-  const status = latest ? `${rankedRating} RR` : "No recent ranked games";
   return (
     <section className="card">
-      <header className="card-header">
-        <h2>Rank</h2>
-        <span className="muted">{title.data?.titleText ?? ""}</span>
-      </header>
-      <div className="rank-hero">
-        <RankBadge tier={tier} size="large" />
-        <div>
-          <RankName tier={tier} />
-          <div className="rank-meta">{meta ? `${status} · ${meta}` : status}</div>
+      <div className="identity-hero">
+        {identity && (
+          <PlayerBanner
+            cardId={identity.playerCardId}
+            level={identity.accountLevel}
+            levelBorderId={identity.levelBorderId}
+          />
+        )}
+        <div className="identity-info">
+          {identity?.gameName && (
+            <p className="identity-name">
+              {identity.gameName}
+              <span className="tag">#{identity.tagLine}</span>
+            </p>
+          )}
+          {title.data?.titleText && <p className="muted">{title.data.titleText}</p>}
+          <div className="identity-rank">
+            <RankBadge tier={tier} size="large" />
+            <div>
+              <RankName tier={tier} />
+              <div className="rank-meta">{latest ? `${rankedRating} RR` : "No recent ranked games"}</div>
+            </div>
+          </div>
           <div className="rr-track">
             <span style={{ width: `${Math.min(rankedRating, RR_PER_TIER)}%` }} />
           </div>
@@ -284,7 +298,7 @@ export function ProfileView() {
       {([identity, history, mapsByUrl]) => (
         <div className="columns columns-wide-left">
           <div className="column">
-            <RankHero latest={history[0]} meta={`Level ${identity.accountLevel}`} titleId={identity.playerTitleId} />
+            <RankHero identity={identity} latest={history[0]} />
             <AsyncContent state={insights}>{(data) => <InsightCards insights={data} />}</AsyncContent>
           </div>
           <div className="column">

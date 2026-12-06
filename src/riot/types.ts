@@ -5,6 +5,7 @@ export interface PlayerIdentity {
   accountLevel: number;
   playerCardId: string;
   playerTitleId: string;
+  levelBorderId: string | null;
 }
 
 export interface Wallet {
@@ -174,7 +175,7 @@ export interface Insights {
 export interface RiotClient {
   readonly isDemo: boolean;
   readonly puuid: string;
-  getIdentity(): Promise<PlayerIdentity>;
+  getIdentity(puuid?: string): Promise<PlayerIdentity>;
   getWallet(): Promise<Wallet>;
   getStorefront(): Promise<Storefront>;
   getRankedHistory(puuid?: string): Promise<RankedUpdate[]>;
