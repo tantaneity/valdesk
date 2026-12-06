@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use analytics::Insights;
-use db::{Database, MatchRow, PlayerCard};
+use db::{Database, MatchRow, PlayerCard, Teammate};
 use riot::{RiotSession, Service, SessionInfo};
 use round_stats::{MatchRounds, RoundStats};
 use sync::SyncReport;
@@ -28,6 +28,7 @@ const POISONED_DATABASE: &str = "database lock poisoned";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
 const PLAYER_MATCH_COUNT: usize = 10;
 const ROUND_STATS_MATCHES: i64 = 100;
+const TEAMMATE_MIN_GAMES: i64 = 3;
 
 impl AppState {
     fn store(&self, session: Option<RiotSession>) -> Result<(), String> {
@@ -145,6 +146,17 @@ async fn get_round_stats(
 }
 
 #[tauri::command]
+async fn get_teammates(
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: Option<String>,
+) -> Result<Vec<Teammate>, String> {
+    let session = state.current()?;
+    let player = puuid.as_deref().unwrap_or(session.puuid());
+    database.lock().map_err(|_| POISONED_DATABASE)?.teammates(player, TEAMMATE_MIN_GAMES)
+}
+
+#[tauri::command]
 async fn get_match_rounds(
     database: State<'_, Mutex<Database>>,
     match_id: String,
@@ -195,7 +207,8 @@ pub fn run() {
             get_player_card,
             get_insights,
             get_round_stats,
-            get_match_rounds
+            get_match_rounds,
+            get_teammates
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

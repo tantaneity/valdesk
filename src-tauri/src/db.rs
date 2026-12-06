@@ -111,6 +111,14 @@ pub struct MatchRow {
     pub rr_earned: Option<i64>,
 }
 
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Teammate {
+    pub puuid: String,
+    pub games: i64,
+    pub wins: i64,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlayerCard {
@@ -320,6 +328,26 @@ impl Database {
         rows.collect::<Result<Vec<String>, _>>().map_err(sql_error)
     }
 
+    pub fn teammates(&self, puuid: &str, min_games: i64) -> Result<Vec<Teammate>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT other.puuid, COUNT(*), SUM(me.won) FROM match_players me
+                 JOIN match_players other
+                   ON other.match_id = me.match_id AND other.team_id = me.team_id AND other.puuid != me.puuid
+                 WHERE me.puuid = ?1
+                 GROUP BY other.puuid HAVING COUNT(*) >= ?2
+                 ORDER BY COUNT(*) DESC",
+            )
+            .map_err(sql_error)?;
+        let rows = statement
+            .query_map(params![puuid, min_games], |row| {
+                Ok(Teammate { puuid: row.get(0)?, games: row.get(1)?, wins: row.get(2)? })
+            })
+            .map_err(sql_error)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(sql_error)
+    }
+
     pub fn player_card(&self, puuid: &str) -> Result<Option<PlayerCard>, String> {
         self.connection
             .query_row(
@@ -422,5 +450,29 @@ mod tests {
     fn should_return_none_when_player_is_unknown() {
         let database = Database::open(Path::new(":memory:")).unwrap();
         assert!(database.player_card(PLAYER).unwrap().is_none());
+    }
+
+    fn insert_line(database: &Database, match_id: &str, puuid: &str, team_id: &str) {
+        database
+            .connection
+            .execute(
+                "INSERT INTO match_players VALUES (?1, ?2, ?3, 'agent', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 13, 5)",
+                params![match_id, puuid, team_id],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn should_list_only_same_team_players_seen_often_enough_when_reading_teammates() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        for (match_id, started_at) in [("m1", 1), ("m2", 2), ("m3", 3)] {
+            insert_match(&database, match_id, started_at, "card");
+            insert_line(&database, match_id, "foe", "Red");
+        }
+        insert_line(&database, "m1", "mate", "Blue");
+        insert_line(&database, "m2", "mate", "Blue");
+        insert_line(&database, "m3", "stranger", "Blue");
+        let teammates = database.teammates(PLAYER, 2).unwrap();
+        assert_eq!(teammates, vec![Teammate { puuid: "mate".to_string(), games: 2, wins: 2 }]);
     }
 }

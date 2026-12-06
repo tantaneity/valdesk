@@ -155,9 +155,18 @@ pub struct PlayerKast {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct Duel {
+    pub opponent: String,
+    pub kills: i64,
+    pub deaths: i64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct MatchRounds {
     pub rounds: Vec<RoundFacts>,
     pub kast: Vec<PlayerKast>,
+    pub duels: Vec<Duel>,
 }
 
 struct RoundContext<'a> {
@@ -308,6 +317,24 @@ fn kast_share(rounds: &[RoundFacts]) -> f64 {
     rounds.iter().filter(|round| round.kast).count() as f64 / rounds.len() as f64
 }
 
+fn duels_for(details: &RoundDetails, puuid: &str) -> Vec<Duel> {
+    let Some(my_team) = details.players.iter().find(|player| player.subject == puuid).map(|player| &player.team_id) else {
+        return Vec::new();
+    };
+    let mut duels: Vec<Duel> = details
+        .players
+        .iter()
+        .filter(|player| &player.team_id != my_team)
+        .map(|player| Duel {
+            opponent: player.subject.clone(),
+            kills: details.kills.iter().filter(|kill| kill.killer == puuid && kill.victim == player.subject).count() as i64,
+            deaths: details.kills.iter().filter(|kill| kill.killer == player.subject && kill.victim == puuid).count() as i64,
+        })
+        .collect();
+    duels.sort_by(|left, right| (right.kills - right.deaths).cmp(&(left.kills - left.deaths)));
+    duels
+}
+
 pub fn match_rounds(details_json: &str, puuid: &str) -> Result<MatchRounds, String> {
     let details = parse(details_json)?;
     let kast = details
@@ -318,7 +345,7 @@ pub fn match_rounds(details_json: &str, puuid: &str) -> Result<MatchRounds, Stri
             kast: kast_share(&facts_for_player(&details, &player.subject)),
         })
         .collect();
-    Ok(MatchRounds { rounds: facts_for_player(&details, puuid), kast })
+    Ok(MatchRounds { rounds: facts_for_player(&details, puuid), duels: duels_for(&details, puuid), kast })
 }
 
 fn tally<'a>(key: &str, rounds: impl Iterator<Item = &'a RoundFacts>) -> Tally {
@@ -460,5 +487,12 @@ mod tests {
         let mate = rounds.kast.iter().find(|entry| entry.puuid == "mate").unwrap();
         assert_eq!(mate.kast, 0.5);
         assert_eq!(rounds.rounds.len(), 2);
+    }
+
+    #[test]
+    fn should_count_kills_and_deaths_against_each_opponent_when_reading_duels() {
+        let rounds = match_rounds(&sample(), "me").unwrap();
+        let against = |opponent: &str| rounds.duels.iter().find(|duel| duel.opponent == opponent).map(|duel| (duel.kills, duel.deaths));
+        assert_eq!((against("foe1"), against("foe2"), against("mate")), (Some((2, 0)), Some((1, 1)), None));
     }
 }
