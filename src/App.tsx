@@ -164,13 +164,12 @@ export default function App() {
   const [routeId, setRouteId] = useState<RouteId>("live");
   const [details, setDetails] = useState<Detail[]>([]);
   const navigator = {
-    open: (detail: Detail) => {
-      setDetails((stack) => [...stack, detail]);
-      window.scrollTo(0, 0);
-    },
+    open: (detail: Detail) => setDetails((stack) => [...stack, detail]),
     back: () => setDetails((stack) => stack.slice(0, -1)),
   };
   const sync = useMatchSync(connection?.client ?? null);
+
+  useEffect(() => window.scrollTo(0, 0), [details.length, routeId]);
 
   useEffect(() => {
     let isCurrent = true;

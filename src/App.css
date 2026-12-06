@@ -606,6 +606,8 @@ nav {
 }
 
 .match-row {
+  width: 100%;
+  text-align: left;
   display: grid;
   grid-template-columns: 64px 1fr auto 30px;
   align-items: center;
@@ -934,4 +936,8 @@ nav {
 
 .scoreboard th:nth-child(2) {
   width: 22%;
+}
+
+.match-row.clickable:hover {
+  background: var(--paper-sunk);
 }

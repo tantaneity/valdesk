@@ -1,6 +1,6 @@
 import { AsyncContent, Card, IconButton, RankBadge, RankName } from "../components/ui";
 import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
-import { useAsync, useRiotClient, useSync } from "../hooks";
+import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchMapsByUrl, fetchPlayerTitle, fetchSeasonsById } from "../riot/content";
 import type { Season } from "../riot/content";
 import type {
@@ -196,9 +196,16 @@ function InsightCards({ insights }: { insights: Insights }) {
   );
 }
 
-function MatchRow({ match, mapName, mapImage }: { match: RankedUpdate; mapName: string; mapImage: string | undefined }) {
+interface RankedRowProps {
+  match: RankedUpdate;
+  mapName: string;
+  mapImage: string | undefined;
+  onOpen: () => void;
+}
+
+function RankedRow({ match, mapName, mapImage, onOpen }: RankedRowProps) {
   return (
-    <div className="match-row">
+    <button className="match-row clickable" onClick={onOpen}>
       {mapImage ? <img className="match-map" src={mapImage} alt="" /> : <span />}
       <div className="match-info">
         <strong>{mapName}</strong>
@@ -209,7 +216,7 @@ function MatchRow({ match, mapName, mapImage }: { match: RankedUpdate; mapName: 
         <small className="muted">{match.rankedRatingAfter} RR</small>
       </div>
       <RankBadge tier={match.tierAfter} size="small" />
-    </div>
+    </button>
   );
 }
 
@@ -264,6 +271,7 @@ export function SeasonsCard({ puuid }: { puuid: string }) {
 
 export function ProfileView() {
   const client = useRiotClient();
+  const navigator = useNavigator();
   const { dataVersion } = useSync();
   const profile = useAsync(
     () => Promise.all([client.getIdentity(), client.getRankedHistory(), fetchMapsByUrl()]),
@@ -290,11 +298,12 @@ export function ProfileView() {
                 {history.map((match) => {
                   const map = mapsByUrl.get(match.mapId);
                   return (
-                    <MatchRow
+                    <RankedRow
                       key={match.matchId}
                       match={match}
                       mapName={map?.displayName ?? "Unknown map"}
                       mapImage={map?.listViewIcon}
+                      onOpen={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: client.puuid })}
                     />
                   );
                 })}
