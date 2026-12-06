@@ -61,7 +61,7 @@ export function AsyncContent<T>({ state, skeletonRows = DEFAULT_SKELETON_ROWS, c
   if (state.error) {
     return <p className="error-text">{state.error}</p>;
   }
-  if (state.data === null) {
+  if (!state.hasResult) {
     return (
       <div className="skeleton-stack">
         {Array.from({ length: skeletonRows }, (_, index) => (
@@ -70,7 +70,7 @@ export function AsyncContent<T>({ state, skeletonRows = DEFAULT_SKELETON_ROWS, c
       </div>
     );
   }
-  return <>{children(state.data)}</>;
+  return <>{children(state.data as T)}</>;
 }
 
 export function PlayerCardArt({ cardId, variant }: { cardId: string; variant: "smallArt" | "wideArt" }) {

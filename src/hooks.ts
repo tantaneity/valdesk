@@ -7,6 +7,7 @@ export interface AsyncState<T> {
   data: T | null;
   error: string | null;
   isLoading: boolean;
+  hasResult: boolean;
   reload: () => void;
 }
 
@@ -14,6 +15,7 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasResult, setHasResult] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
@@ -23,11 +25,13 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
       .then((result) => {
         if (!isCurrent) return;
         setData(result);
+        setHasResult(true);
         setError(null);
       })
       .catch((reason: unknown) => {
         if (!isCurrent) return;
         setData(null);
+        setHasResult(false);
         setError(reason instanceof Error ? reason.message : String(reason));
       })
       .finally(() => {
@@ -39,7 +43,7 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
   }, [...dependencies, reloadCount]);
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
-  return { data, error, isLoading, reload };
+  return { data, error, isLoading, hasResult, reload };
 }
 
 function useRequiredContext<T>(context: Context<T | null>, name: string): T {
