@@ -1,0 +1,319 @@
+use std::collections::HashSet;
+use std::path::Path;
+
+use rusqlite::{Connection, params};
+use serde::{Deserialize, Serialize};
+
+use crate::match_details::{MatchInfo, PlayerLine};
+
+const COMPETITIVE_QUEUE: &str = "competitive";
+
+const SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS matches (
+    match_id TEXT PRIMARY KEY,
+    started_at INTEGER NOT NULL,
+    length_ms INTEGER NOT NULL,
+    queue_id TEXT NOT NULL,
+    map_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    is_ranked INTEGER NOT NULL,
+    details_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS matches_started_at ON matches(started_at);
+CREATE TABLE IF NOT EXISTS match_players (
+    match_id TEXT NOT NULL REFERENCES matches(match_id),
+    puuid TEXT NOT NULL,
+    team_id TEXT NOT NULL,
+    agent_id TEXT NOT NULL,
+    competitive_tier INTEGER NOT NULL,
+    score INTEGER NOT NULL,
+    rounds_played INTEGER NOT NULL,
+    kills INTEGER NOT NULL,
+    deaths INTEGER NOT NULL,
+    assists INTEGER NOT NULL,
+    damage INTEGER NOT NULL,
+    headshots INTEGER NOT NULL,
+    bodyshots INTEGER NOT NULL,
+    legshots INTEGER NOT NULL,
+    first_kills INTEGER NOT NULL,
+    first_deaths INTEGER NOT NULL,
+    won INTEGER NOT NULL,
+    rounds_won INTEGER NOT NULL,
+    rounds_lost INTEGER NOT NULL,
+    PRIMARY KEY (match_id, puuid)
+);
+CREATE INDEX IF NOT EXISTS match_players_puuid ON match_players(puuid);
+CREATE TABLE IF NOT EXISTS rank_updates (
+    match_id TEXT NOT NULL,
+    puuid TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    map_id TEXT NOT NULL,
+    season_id TEXT NOT NULL,
+    tier_before INTEGER NOT NULL,
+    tier_after INTEGER NOT NULL,
+    rr_before INTEGER NOT NULL,
+    rr_after INTEGER NOT NULL,
+    rr_earned INTEGER NOT NULL,
+    afk_penalty INTEGER NOT NULL,
+    is_placement INTEGER NOT NULL,
+    PRIMARY KEY (match_id, puuid)
+);
+CREATE INDEX IF NOT EXISTS rank_updates_puuid_time ON rank_updates(puuid, started_at);
+";
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub struct RankUpdate {
+    #[serde(rename = "MatchID")]
+    pub match_id: String,
+    #[serde(rename = "MapID")]
+    pub map_id: String,
+    #[serde(rename = "SeasonID")]
+    pub season_id: String,
+    pub match_start_time: i64,
+    pub tier_before_update: i64,
+    pub tier_after_update: i64,
+    pub ranked_rating_before_update: i64,
+    pub ranked_rating_after_update: i64,
+    pub ranked_rating_earned: i64,
+    #[serde(rename = "AFKPenalty", default)]
+    pub afk_penalty: i64,
+    #[serde(default)]
+    pub is_placement_match: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchRow {
+    pub match_id: String,
+    pub started_at: i64,
+    pub length_ms: i64,
+    pub queue_id: String,
+    pub map_id: String,
+    pub agent_id: String,
+    pub competitive_tier: i64,
+    pub score: i64,
+    pub rounds_played: i64,
+    pub kills: i64,
+    pub deaths: i64,
+    pub assists: i64,
+    pub damage: i64,
+    pub headshots: i64,
+    pub bodyshots: i64,
+    pub legshots: i64,
+    pub first_kills: i64,
+    pub first_deaths: i64,
+    pub won: bool,
+    pub rounds_won: i64,
+    pub rounds_lost: i64,
+    pub rr_earned: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RankedGame {
+    pub started_at: i64,
+    pub won: bool,
+    pub tier_after: i64,
+    pub rr_earned: Option<i64>,
+    pub rr_after: Option<i64>,
+    pub is_placement: bool,
+    pub had_afk_penalty: bool,
+}
+
+fn sql_error(error: rusqlite::Error) -> String {
+    format!("database: {error}")
+}
+
+pub struct Database {
+    connection: Connection,
+}
+
+impl Database {
+    pub fn open(path: &Path) -> Result<Self, String> {
+        if let Some(directory) = path.parent() {
+            std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+        }
+        let connection = Connection::open(path).map_err(sql_error)?;
+        connection.execute_batch(SCHEMA).map_err(sql_error)?;
+        Ok(Self { connection })
+    }
+
+    pub fn known_match_ids(&self) -> Result<HashSet<String>, String> {
+        let mut statement = self.connection.prepare("SELECT match_id FROM matches").map_err(sql_error)?;
+        let ids = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(sql_error)?
+            .collect::<Result<HashSet<_>, _>>()
+            .map_err(sql_error)?;
+        Ok(ids)
+    }
+
+    pub fn save_match(&mut self, info: &MatchInfo, players: &[PlayerLine], details_json: &str) -> Result<(), String> {
+        let transaction = self.connection.transaction().map_err(sql_error)?;
+        transaction
+            .execute(
+                "INSERT OR REPLACE INTO matches
+                 (match_id, started_at, length_ms, queue_id, map_id, season_id, is_ranked, details_json)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    info.match_id,
+                    info.game_start_millis,
+                    info.game_length_millis,
+                    info.queue_id,
+                    info.map_id,
+                    info.season_id,
+                    info.is_ranked,
+                    details_json
+                ],
+            )
+            .map_err(sql_error)?;
+        for line in players {
+            transaction
+                .execute(
+                    "INSERT OR REPLACE INTO match_players
+                     (match_id, puuid, team_id, agent_id, competitive_tier, score, rounds_played, kills, deaths,
+                      assists, damage, headshots, bodyshots, legshots, first_kills, first_deaths, won, rounds_won,
+                      rounds_lost)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
+                    params![
+                        info.match_id,
+                        line.puuid,
+                        line.team_id,
+                        line.agent_id,
+                        line.competitive_tier,
+                        line.score,
+                        line.rounds_played,
+                        line.kills,
+                        line.deaths,
+                        line.assists,
+                        line.damage,
+                        line.headshots,
+                        line.bodyshots,
+                        line.legshots,
+                        line.first_kills,
+                        line.first_deaths,
+                        line.won,
+                        line.rounds_won,
+                        line.rounds_lost
+                    ],
+                )
+                .map_err(sql_error)?;
+        }
+        transaction.commit().map_err(sql_error)
+    }
+
+    pub fn save_rank_updates(&mut self, puuid: &str, updates: &[RankUpdate]) -> Result<usize, String> {
+        let transaction = self.connection.transaction().map_err(sql_error)?;
+        let mut inserted = 0;
+        for update in updates {
+            inserted += transaction
+                .execute(
+                    "INSERT OR IGNORE INTO rank_updates
+                     (match_id, puuid, started_at, map_id, season_id, tier_before, tier_after, rr_before, rr_after,
+                      rr_earned, afk_penalty, is_placement)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                    params![
+                        update.match_id,
+                        puuid,
+                        update.match_start_time,
+                        update.map_id,
+                        update.season_id,
+                        update.tier_before_update,
+                        update.tier_after_update,
+                        update.ranked_rating_before_update,
+                        update.ranked_rating_after_update,
+                        update.ranked_rating_earned,
+                        update.afk_penalty,
+                        update.is_placement_match
+                    ],
+                )
+                .map_err(sql_error)?;
+        }
+        transaction.commit().map_err(sql_error)?;
+        Ok(inserted)
+    }
+
+    pub fn list_matches(&self, puuid: &str, limit: i64) -> Result<Vec<MatchRow>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT m.match_id, m.started_at, m.length_ms, m.queue_id, m.map_id, p.agent_id, p.competitive_tier,
+                        p.score, p.rounds_played, p.kills, p.deaths, p.assists, p.damage, p.headshots, p.bodyshots,
+                        p.legshots, p.first_kills, p.first_deaths, p.won, p.rounds_won, p.rounds_lost, r.rr_earned
+                 FROM match_players p
+                 JOIN matches m ON m.match_id = p.match_id
+                 LEFT JOIN rank_updates r ON r.match_id = p.match_id AND r.puuid = p.puuid
+                 WHERE p.puuid = ?1
+                 ORDER BY m.started_at DESC
+                 LIMIT ?2",
+            )
+            .map_err(sql_error)?;
+        let rows = statement
+            .query_map(params![puuid, limit], |row| {
+                Ok(MatchRow {
+                    match_id: row.get(0)?,
+                    started_at: row.get(1)?,
+                    length_ms: row.get(2)?,
+                    queue_id: row.get(3)?,
+                    map_id: row.get(4)?,
+                    agent_id: row.get(5)?,
+                    competitive_tier: row.get(6)?,
+                    score: row.get(7)?,
+                    rounds_played: row.get(8)?,
+                    kills: row.get(9)?,
+                    deaths: row.get(10)?,
+                    assists: row.get(11)?,
+                    damage: row.get(12)?,
+                    headshots: row.get(13)?,
+                    bodyshots: row.get(14)?,
+                    legshots: row.get(15)?,
+                    first_kills: row.get(16)?,
+                    first_deaths: row.get(17)?,
+                    won: row.get(18)?,
+                    rounds_won: row.get(19)?,
+                    rounds_lost: row.get(20)?,
+                    rr_earned: row.get(21)?,
+                })
+            })
+            .map_err(sql_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_error)?;
+        Ok(rows)
+    }
+
+    pub fn ranked_games(&self, puuid: &str) -> Result<Vec<RankedGame>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT m.started_at, p.won, COALESCE(r.tier_after, p.competitive_tier), r.rr_earned, r.rr_after,
+                        COALESCE(r.is_placement, 0), COALESCE(r.afk_penalty, 0)
+                 FROM match_players p
+                 JOIN matches m ON m.match_id = p.match_id
+                 LEFT JOIN rank_updates r ON r.match_id = p.match_id AND r.puuid = p.puuid
+                 WHERE p.puuid = ?1 AND m.queue_id = ?2
+                 UNION ALL
+                 SELECT r.started_at, r.rr_earned > 0, r.tier_after, r.rr_earned, r.rr_after, r.is_placement,
+                        r.afk_penalty
+                 FROM rank_updates r
+                 WHERE r.puuid = ?1 AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.match_id = r.match_id)
+                 ORDER BY 1 ASC",
+            )
+            .map_err(sql_error)?;
+        let games = statement
+            .query_map(params![puuid, COMPETITIVE_QUEUE], |row| {
+                Ok(RankedGame {
+                    started_at: row.get(0)?,
+                    won: row.get(1)?,
+                    tier_after: row.get(2)?,
+                    rr_earned: row.get(3)?,
+                    rr_after: row.get(4)?,
+                    is_placement: row.get(5)?,
+                    had_afk_penalty: row.get::<_, i64>(6)? != 0,
+                })
+            })
+            .map_err(sql_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(sql_error)?;
+        Ok(games)
+    }
+}

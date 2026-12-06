@@ -171,6 +171,7 @@ enum TokenSource {
 }
 
 pub struct RiotSession {
+    puuid: String,
     source: TokenSource,
     deployment: Deployment,
     client_version: String,
@@ -183,8 +184,8 @@ impl RiotSession {
         let puuid = local.fetch_tokens().await?.subject;
         let http = reqwest::Client::new();
         let client_version = fetch_client_version(&http).await?;
-        let session = Self { source: TokenSource::Local(local), deployment, client_version, http };
-        let info = session.info(puuid);
+        let session = Self { puuid, source: TokenSource::Local(local), deployment, client_version, http };
+        let info = session.info();
         Ok((session, info))
     }
 
@@ -194,14 +195,18 @@ impl RiotSession {
         let deployment = web_auth::fetch_deployment(&http, &auth).await?;
         let client_version = fetch_client_version(&http).await?;
         let web_login = WebLogin::new(app, http.clone(), &auth).await?;
-        let session = Self { source: TokenSource::Web(web_login), deployment, client_version, http };
-        let info = session.info(puuid);
+        let session = Self { puuid, source: TokenSource::Web(web_login), deployment, client_version, http };
+        let info = session.info();
         Ok((session, info))
     }
 
-    fn info(&self, puuid: String) -> SessionInfo {
+    pub fn puuid(&self) -> &str {
+        &self.puuid
+    }
+
+    fn info(&self) -> SessionInfo {
         SessionInfo {
-            puuid,
+            puuid: self.puuid.clone(),
             region: self.deployment.region.clone(),
             shard: self.deployment.shard.clone(),
             is_web_login: matches!(self.source, TokenSource::Web(_)),

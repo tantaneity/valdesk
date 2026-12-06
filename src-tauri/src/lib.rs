@@ -1,9 +1,17 @@
+mod analytics;
+mod db;
+mod match_details;
 mod riot;
+mod sync;
 mod web_auth;
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use analytics::Insights;
+use db::{Database, MatchRow};
 use riot::{RiotSession, Service, SessionInfo};
+use sync::SyncReport;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use web_auth::LoginMode;
@@ -14,6 +22,8 @@ struct AppState {
 }
 
 const POISONED_LOCK: &str = "session lock poisoned";
+const POISONED_DATABASE: &str = "database lock poisoned";
+const DATABASE_FILE: &str = "valdesk.sqlite3";
 
 impl AppState {
     fn store(&self, session: Option<RiotSession>) -> Result<(), String> {
@@ -72,16 +82,60 @@ async fn riot_request(
     state.current()?.request(service, &method, &path, body).await
 }
 
+#[tauri::command]
+async fn sync_matches(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+) -> Result<SyncReport, String> {
+    let session = state.current()?;
+    sync::sync_matches(&app, &session, &database).await
+}
+
+#[tauri::command]
+async fn list_matches(
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    limit: i64,
+) -> Result<Vec<MatchRow>, String> {
+    let session = state.current()?;
+    database.lock().map_err(|_| POISONED_DATABASE)?.list_matches(session.puuid(), limit)
+}
+
+#[tauri::command]
+async fn get_insights(state: State<'_, AppState>, database: State<'_, Mutex<Database>>) -> Result<Insights, String> {
+    let session = state.current()?;
+    let games = database.lock().map_err(|_| POISONED_DATABASE)?.ranked_games(session.puuid())?;
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|error| error.to_string())?
+        .as_millis() as i64;
+    Ok(analytics::build_insights(&games, now_ms))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        .setup(|app| {
+            let path = app.path().app_data_dir()?.join(DATABASE_FILE);
+            app.manage(Mutex::new(Database::open(&path).map_err(|error| error.to_string())?));
+            Ok(())
+        })
         .on_window_event(|window, event| {
             if window.label() == web_auth::MAIN_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
                 window.app_handle().exit(0);
             }
         })
-        .invoke_handler(tauri::generate_handler![riot_connect, riot_login, riot_logout, riot_request])
+        .invoke_handler(tauri::generate_handler![
+            riot_connect,
+            riot_login,
+            riot_logout,
+            riot_request,
+            sync_matches,
+            list_matches,
+            get_insights
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
