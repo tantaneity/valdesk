@@ -1,68 +1,193 @@
-import { AsyncContent, Card, IconButton, PlayerCardArt, RankBadge, RankName } from "../components/ui";
-import { formatRelative, formatSigned } from "../format";
-import { useAsync, useRiotClient } from "../hooks";
+import { AsyncContent, Card, IconButton, RankBadge, RankName } from "../components/ui";
+import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
+import { useAsync, useRiotClient, useSync } from "../hooks";
 import { fetchMapsByUrl, fetchPlayerTitle } from "../riot/content";
-import type { PlayerIdentity, RankedUpdate } from "../riot/types";
+import type { Insights, MmrEstimate, PlayerIdentity, RankTarget, RankedUpdate, TiltReport, WinRateBucket } from "../riot/types";
+
+const RR_PER_TIER = 100;
+const LOW_BUCKET_MARGIN = 0.05;
+const MMR_STATEMENTS: Record<MmrEstimate["verdict"], [string, string, string]> = {
+  above: ["Your hidden MMR sits ", "above", " your rank. Ranks come quicker from here."],
+  near: ["Your hidden MMR is ", "right at", " your rank. Steady climb, no shortcuts."],
+  below: ["Your hidden MMR sits ", "below", " your rank. Wins pay less than losses cost."],
+};
 
 function RankHero({ identity, latest }: { identity: PlayerIdentity; latest: RankedUpdate | undefined }) {
   const title = useAsync(() => fetchPlayerTitle(identity.playerTitleId), [identity.playerTitleId]);
+  const tier = latest?.tierAfter ?? 0;
+  const rankedRating = latest?.rankedRatingAfter ?? 0;
   return (
-    <section className="card hero">
-      <div className="hero-head">
-        <span>
-          {identity.gameName}
-          <span className="tag">#{identity.tagLine}</span>
-        </span>
-        <span className="muted">{title.data?.titleText}</span>
-      </div>
-      <div className="banner banner-tall">
-        <PlayerCardArt cardId={identity.playerCardId} variant="wideArt" />
-        <span className="level-pill">{identity.accountLevel}</span>
-      </div>
-      <div className="hero-rank">
-        <RankBadge tier={latest?.tierAfter ?? 0} size="large" />
+    <section className="card">
+      <header className="card-header">
+        <h2>Rank</h2>
+        <span className="muted">{title.data?.titleText ?? ""}</span>
+      </header>
+      <div className="rank-hero">
+        <RankBadge tier={tier} size="large" />
         <div>
-          <RankName tier={latest?.tierAfter ?? 0} />
-          <div className="muted">{latest ? `${latest.rankedRatingAfter} RR` : "Unrated"}</div>
+          <RankName tier={tier} />
+          <div className="rank-meta">
+            {latest ? `${rankedRating} RR` : "No ranked games yet"} · Level {identity.accountLevel}
+          </div>
+          <div className="rr-track">
+            <span style={{ width: `${Math.min(rankedRating, RR_PER_TIER)}%` }} />
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-function RecentForm({ history }: { history: RankedUpdate[] }) {
-  const wins = history.filter((match) => match.rankedRatingEarned > 0).length;
-  const netRating = history.reduce((total, match) => total + match.rankedRatingEarned, 0);
+function TargetRow({ target }: { target: RankTarget }) {
+  const hasEstimate = target.medianGames !== null;
   return (
-    <Card title={`Last ${history.length} ranked`}>
-      <div className="form-strip">
-        {history.map((match) => (
-          <span key={match.matchId} className={match.rankedRatingEarned > 0 ? "form win" : "form loss"} />
+    <div className="target-row">
+      <RankBadge tier={target.tier} size="small" />
+      <div>
+        <RankName tier={target.tier} />
+        <div className="muted">{target.rrNeeded} RR away</div>
+      </div>
+      <div className="target-games">
+        {hasEstimate ? (
+          <>
+            <strong>{target.medianGames}</strong> games
+            <div className="muted">
+              80% within {target.lowGames}–{target.highGames}
+            </div>
+          </>
+        ) : (
+          <>
+            <strong>—</strong>
+            <div className="muted">{formatPercent(target.reachProbability)} chance in 150 games</div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ForecastCard({ mmr }: { mmr: MmrEstimate | null }) {
+  if (!mmr) {
+    return (
+      <Card title="Forecast">
+        <p className="empty-note">Need at least 8 rated games to read your MMR.</p>
+      </Card>
+    );
+  }
+  const [before, emphasis, after] = MMR_STATEMENTS[mmr.verdict];
+  return (
+    <Card title={`Forecast · last ${mmr.gamesUsed} games`}>
+      <p className="statement">
+        {before}
+        <em>{emphasis}</em>
+        {after}
+      </p>
+      <div className="figures">
+        <div>
+          <strong className="gain">+{formatDecimal(mmr.averageGain)}</strong>
+          <span className="label">per win</span>
+        </div>
+        <div>
+          <strong className="drop">−{formatDecimal(mmr.averageLoss)}</strong>
+          <span className="label">per loss</span>
+        </div>
+        <div>
+          <strong>{formatPercent(mmr.winRate)}</strong>
+          <span className="label">win rate</span>
+        </div>
+        <div>
+          <strong>{formatSigned(Number(formatDecimal(mmr.expectedRrPerGame)))}</strong>
+          <span className="label">RR per game</span>
+        </div>
+      </div>
+      <div className="row-stack">
+        {mmr.targets.map((target) => (
+          <TargetRow key={target.tier} target={target} />
         ))}
       </div>
-      <div className="stat-row">
-        <div>
-          <strong>
-            {wins}W {history.length - wins}L
-          </strong>
-          <small className="muted">record</small>
-        </div>
-        <div>
-          <strong className={netRating >= 0 ? "gain" : "drop"}>{formatSigned(netRating)} RR</strong>
-          <small className="muted">net</small>
-        </div>
+    </Card>
+  );
+}
+
+function BarChart({ buckets, baseline, caption }: { buckets: WinRateBucket[]; baseline: number; caption: string }) {
+  return (
+    <div>
+      <div className="label">{caption}</div>
+      <div className="bars">
+        <div className="baseline" style={{ bottom: `${baseline * 100}%` }} title={`usual ${formatPercent(baseline)}`} />
+        {buckets.map((bucket) => (
+          <div
+            key={bucket.label}
+            className={bucket.smoothedWinRate < baseline - LOW_BUCKET_MARGIN ? "bar is-low" : "bar"}
+            title={`${bucket.wins} of ${bucket.games} won`}
+          >
+            <span className="bar-value">{formatPercent(bucket.smoothedWinRate)}</span>
+            <div className="bar-fill" style={{ height: `${bucket.smoothedWinRate * 100}%` }} />
+          </div>
+        ))}
+      </div>
+      <div className="bar-labels">
+        {buckets.map((bucket) => (
+          <span key={bucket.label}>
+            {bucket.label} <span className="muted">· {bucket.games}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function describeSituation(tilt: TiltReport): string {
+  const { lossStreak, sessionGame } = tilt.nextGame;
+  const streak = lossStreak === 0 ? "fresh streak" : `${lossStreak} loss${lossStreak > 1 ? "es" : ""} in a row`;
+  return sessionGame === 1 ? "New session" : `Game ${sessionGame} of this session, ${streak}`;
+}
+
+function TiltCard({ tilt }: { tilt: TiltReport | null }) {
+  if (!tilt) {
+    return (
+      <Card title="Tilt check">
+        <p className="empty-note">Tilt check wakes up after 15 ranked games in the database.</p>
+      </Card>
+    );
+  }
+  const { nextGame, baseWinRate } = tilt;
+  return (
+    <Card title="Tilt check">
+      <div className={nextGame.shouldTakeBreak ? "advice is-warning" : "advice"}>
+        <p className="statement">
+          Next game: <em>{formatPercent(nextGame.winProbability)}</em> to win
+        </p>
+        <p className="muted">
+          {describeSituation(tilt)}. {nextGame.shouldTakeBreak ? "Below" : "Close to"} your usual{" "}
+          {formatPercent(baseWinRate)}
+          {nextGame.shouldTakeBreak ? ", good moment for a break." : "."}
+        </p>
+      </div>
+      <div className="columns">
+        <BarChart buckets={tilt.byLossStreak} baseline={baseWinRate} caption="Win rate after N losses" />
+        <BarChart buckets={tilt.bySessionGame} baseline={baseWinRate} caption="Win rate by game in session" />
       </div>
     </Card>
+  );
+}
+
+function InsightCards({ insights }: { insights: Insights }) {
+  return (
+    <>
+      <ForecastCard mmr={insights.mmr} />
+      <TiltCard tilt={insights.tilt} />
+    </>
   );
 }
 
 function MatchRow({ match, mapName, mapImage }: { match: RankedUpdate; mapName: string; mapImage: string | undefined }) {
   return (
     <div className="match-row">
-      {mapImage && <img className="match-map" src={mapImage} alt="" />}
+      {mapImage ? <img className="match-map" src={mapImage} alt="" /> : <span />}
       <div className="match-info">
         <strong>{mapName}</strong>
-        <small className="muted">Competitive · {formatRelative(match.startedAt)}</small>
+        <small className="muted">{formatRelative(match.startedAt)}</small>
       </div>
       <div className="match-result">
         <strong className={match.rankedRatingEarned >= 0 ? "gain" : "drop"}>{formatSigned(match.rankedRatingEarned)}</strong>
@@ -75,21 +200,28 @@ function MatchRow({ match, mapName, mapImage }: { match: RankedUpdate; mapName: 
 
 export function ProfileView() {
   const client = useRiotClient();
+  const { dataVersion } = useSync();
   const profile = useAsync(
     () => Promise.all([client.getIdentity(), client.getRankedHistory(), fetchMapsByUrl()]),
     [client],
   );
+  const insights = useAsync(() => client.getInsights(), [client, dataVersion]);
 
   return (
     <AsyncContent state={profile} skeletonRows={4}>
       {([identity, history, mapsByUrl]) => (
-        <div className="columns">
+        <div className="columns columns-wide-left">
           <div className="column">
             <RankHero identity={identity} latest={history[0]} />
-            <RecentForm history={history} />
+            <AsyncContent state={insights}>{(data) => <InsightCards insights={data} />}</AsyncContent>
           </div>
           <div className="column">
-            <Card title="Matches" action={<IconButton icon="refresh" label="Refresh matches" onClick={profile.reload} />}>
+            <Card title="Recent ranked" action={<IconButton icon="refresh" label="Refresh" onClick={profile.reload} />}>
+              <div className="form-strip">
+                {history.map((match) => (
+                  <span key={match.matchId} className={match.rankedRatingEarned > 0 ? "form win" : "form loss"} />
+                ))}
+              </div>
               <div className="row-stack">
                 {history.map((match) => {
                   const map = mapsByUrl.get(match.mapId);

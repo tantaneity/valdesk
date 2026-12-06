@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 
 import { COMPETITIVE_QUEUE, CURRENCY, MATCHMAKING_STATE, RANKED_HISTORY_SIZE } from "../constants";
 import type {
+  Insights,
+  MatchRow,
   MissionProgress,
   Party,
   PlayerIdentity,
@@ -9,11 +12,14 @@ import type {
   RiotClient,
   StoreOffer,
   Storefront,
+  SyncProgress,
+  SyncReport,
   Wallet,
 } from "./types";
 
 type Service = "pd" | "glz";
 
+const SYNC_PROGRESS_EVENT = "match-sync";
 const PLAYER_OFFLINE_ERROR = "PLAYER_DOES_NOT_EXIST";
 const GAME_NOT_RUNNING_MESSAGE = "Launch VALORANT to see your party";
 type Method = "GET" | "POST" | "PUT";
@@ -212,6 +218,23 @@ class LiveRiotClient implements RiotClient {
       progress: sumObjectives(mission.Objectives),
       isComplete: mission.Complete,
     }));
+  }
+
+  async syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport> {
+    const stopListening = await listen<SyncProgress>(SYNC_PROGRESS_EVENT, (event) => onProgress(event.payload));
+    try {
+      return await invoke<SyncReport>("sync_matches");
+    } finally {
+      stopListening();
+    }
+  }
+
+  getMatches(limit: number): Promise<MatchRow[]> {
+    return invoke<MatchRow[]>("list_matches", { limit });
+  }
+
+  getInsights(): Promise<Insights> {
+    return invoke<Insights>("get_insights");
   }
 
   private async fetchNames(puuids: string[]): Promise<Map<string, RawName>> {

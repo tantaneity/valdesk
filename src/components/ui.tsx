@@ -2,12 +2,10 @@ import type { ReactNode } from "react";
 
 import type { AsyncState } from "../hooks";
 import { useAsync } from "../hooks";
-import { fetchCompetitiveTiers, fetchCurrenciesById, fetchPlayerCard, toCssColor } from "../riot/content";
+import { formatTitleCase } from "../format";
+import { fetchCompetitiveTiers, fetchCurrenciesById, fetchPlayerCard } from "../riot/content";
 
 const ICON_PATHS = {
-  live: "M8 5.5v13l11-6.5z",
-  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8a7 7 0 0 1 14 0z",
-  store: "M6 7h12l-1 13H7zm3 0V6a3 3 0 0 1 6 0v1",
   refresh: "M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4",
   play: "M8 5.5v13l11-6.5z",
   stop: "M7 7h10v10H7z",
@@ -95,11 +93,7 @@ export function RankBadge({ tier, size }: { tier: number; size: "small" | "large
 export function RankName({ tier }: { tier: number }) {
   const tiers = useAsync(fetchCompetitiveTiers, []);
   const rank = tiers.data?.get(tier);
-  return (
-    <span className="rank-name" style={rank ? { color: toCssColor(rank.color) } : undefined}>
-      {rank?.tierName ?? "—"}
-    </span>
-  );
+  return <span className="rank-name">{rank ? formatTitleCase(rank.tierName) : "Unrated"}</span>;
 }
 
 export function CurrencyAmount({ currencyId, amount }: { currencyId: string; amount: string }) {

@@ -28,3 +28,24 @@ export function formatQueue(queueId: string): string {
 }
 
 export const formatNumber = new Intl.NumberFormat("en").format;
+
+const PERCENT_SCALE = 100;
+
+export function formatPercent(share: number): string {
+  return `${Math.round(share * PERCENT_SCALE)}%`;
+}
+
+export function formatDecimal(value: number, digits = 1): string {
+  return value.toFixed(digits);
+}
+
+export function formatTitleCase(text: string): string {
+  return text.toLowerCase().replace(/\b\p{L}/gu, (letter) => letter.toUpperCase());
+}
+
+const shortDate = new Intl.DateTimeFormat("en", { day: "2-digit", month: "short" });
+const shortTime = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+export function formatMatchDate(timestamp: number): string {
+  return `${shortDate.format(timestamp)} ${shortTime.format(timestamp)}`;
+}

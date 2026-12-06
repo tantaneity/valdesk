@@ -59,6 +59,88 @@ export interface MissionProgress {
   isComplete: boolean;
 }
 
+export interface MatchRow {
+  matchId: string;
+  startedAt: number;
+  lengthMs: number;
+  queueId: string;
+  mapId: string;
+  agentId: string;
+  competitiveTier: number;
+  score: number;
+  roundsPlayed: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damage: number;
+  headshots: number;
+  bodyshots: number;
+  legshots: number;
+  firstKills: number;
+  firstDeaths: number;
+  won: boolean;
+  roundsWon: number;
+  roundsLost: number;
+  rrEarned: number | null;
+}
+
+export interface SyncProgress {
+  done: number;
+  total: number;
+}
+
+export interface SyncReport {
+  newMatches: number;
+  failedMatches: number;
+  newRankUpdates: number;
+}
+
+export interface RankTarget {
+  tier: number;
+  rrNeeded: number;
+  reachProbability: number;
+  medianGames: number | null;
+  lowGames: number | null;
+  highGames: number | null;
+}
+
+export interface MmrEstimate {
+  gamesUsed: number;
+  winRate: number;
+  averageGain: number;
+  averageLoss: number;
+  balance: number;
+  verdict: "above" | "near" | "below";
+  expectedRrPerGame: number;
+  targets: RankTarget[];
+}
+
+export interface WinRateBucket {
+  label: string;
+  games: number;
+  wins: number;
+  smoothedWinRate: number;
+}
+
+export interface TiltReport {
+  baseWinRate: number;
+  byLossStreak: WinRateBucket[];
+  bySessionGame: WinRateBucket[];
+  nextGame: {
+    lossStreak: number;
+    sessionGame: number;
+    winProbability: number;
+    shouldTakeBreak: boolean;
+  };
+}
+
+export interface Insights {
+  rankedGames: number;
+  current: { tier: number; rr: number } | null;
+  mmr: MmrEstimate | null;
+  tilt: TiltReport | null;
+}
+
 export interface RiotClient {
   readonly isDemo: boolean;
   getIdentity(): Promise<PlayerIdentity>;
@@ -68,4 +150,7 @@ export interface RiotClient {
   getParty(): Promise<Party>;
   setQueueing(partyId: string, shouldQueue: boolean): Promise<void>;
   getMissions(): Promise<MissionProgress[]>;
+  syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport>;
+  getMatches(limit: number): Promise<MatchRow[]>;
+  getInsights(): Promise<Insights>;
 }

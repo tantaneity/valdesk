@@ -51,6 +51,12 @@ export interface Mission {
   activationDate: string;
 }
 
+export interface Agent {
+  uuid: string;
+  displayName: string;
+  displayIconSmall: string;
+}
+
 export interface Currency {
   uuid: string;
   displayName: string;
@@ -95,6 +101,7 @@ export const fetchSkins = () => fetchContent<Skin[]>("/weapons/skins");
 export const fetchPlayerCards = () => fetchContent<PlayerCard[]>("/playercards");
 export const fetchMaps = () => fetchContent<GameMap[]>("/maps");
 export const fetchMissions = () => fetchContent<Mission[]>("/missions");
+export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 
 export async function fetchCompetitiveTiers(): Promise<Map<number, CompetitiveTier>> {
   const tables = await fetchContent<CompetitiveTierTable[]>("/competitivetiers");
@@ -110,10 +117,10 @@ export async function fetchMissionsById(): Promise<Map<string, Mission>> {
   return indexBy(await fetchMissions(), (mission) => mission.uuid);
 }
 
-export async function fetchCurrenciesById(): Promise<Map<string, Currency>> {
-  return indexBy(await fetchCurrencies(), (currency) => currency.uuid);
+export async function fetchAgentsById(): Promise<Map<string, Agent>> {
+  return indexBy(await fetchAgents(), (agent) => agent.uuid.toLowerCase());
 }
 
-export function toCssColor(riotColor: string): string {
-  return `#${riotColor.slice(0, 6)}`;
+export async function fetchCurrenciesById(): Promise<Map<string, Currency>> {
+  return indexBy(await fetchCurrencies(), (currency) => currency.uuid);
 }

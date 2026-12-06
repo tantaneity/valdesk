@@ -3,22 +3,23 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import "./App.css";
-import { Icon, PlayerCardArt } from "./components/ui";
-import type { IconName } from "./components/ui";
-import { RiotClientContext, useAsync, useRiotClient } from "./hooks";
+import { PlayerCardArt } from "./components/ui";
+import { RiotClientContext, SyncContext, useAsync, useMatchSync, useRiotClient, useSync } from "./hooks";
 import { connectLiveClient, signInWithRiot, signOutFromRiot } from "./riot/liveClient";
 import type { LiveConnection } from "./riot/liveClient";
 import { MockRiotClient } from "./riot/mockClient";
 import type { RiotClient } from "./riot/types";
 import { LiveView } from "./views/LiveView";
+import { MatchesView } from "./views/MatchesView";
 import { ProfileView } from "./views/ProfileView";
 import { StoreView } from "./views/StoreView";
 
 const ROUTES = [
-  { id: "live", label: "Live", icon: "live", view: LiveView },
-  { id: "profile", label: "Profile", icon: "profile", view: ProfileView },
-  { id: "store", label: "Store", icon: "store", view: StoreView },
-] as const satisfies readonly { id: string; label: string; icon: IconName; view: () => ReactNode }[];
+  { id: "live", label: "Live", view: LiveView },
+  { id: "profile", label: "Profile", view: ProfileView },
+  { id: "matches", label: "Matches", view: MatchesView },
+  { id: "store", label: "Store", view: StoreView },
+] as const satisfies readonly { id: string; label: string; view: () => ReactNode }[];
 
 type RouteId = (typeof ROUTES)[number]["id"];
 
@@ -30,6 +31,7 @@ interface Connection {
 
 const BROWSER_PREVIEW_REASON = "Browser preview";
 const SIGNED_OUT_REASON = "Signed out";
+const ROUTE_NUMBER_WIDTH = 2;
 
 function demoConnection(reason: string): Connection {
   return { client: new MockRiotClient(), isWebLogin: false, demoReason: reason };
@@ -52,12 +54,12 @@ async function signOut(): Promise<Connection> {
   return demoConnection(SIGNED_OUT_REASON);
 }
 
-interface AccountPanelProps {
+interface AccountProps {
   connection: Connection;
   onConnectionChange: (connection: Connection) => void;
 }
 
-function AccountPanel({ connection, onConnectionChange }: AccountPanelProps) {
+function Account({ connection, onConnectionChange }: AccountProps) {
   const client = useRiotClient();
   const identity = useAsync(() => client.getIdentity(), [client]);
   const [isBusy, setIsBusy] = useState(false);
@@ -76,48 +78,71 @@ function AccountPanel({ connection, onConnectionChange }: AccountPanelProps) {
   };
 
   return (
-    <div className="identity-footer">
+    <div className="account">
+      {actionError && <span className="error-text">{actionError}</span>}
       {connection.demoReason && (
-        <div className="demo-banner">
-          <strong>Demo data</strong>
-          <small title={connection.demoReason}>{connection.demoReason}</small>
-          {isTauri() && (
-            <div className="demo-actions">
-              <button className="sign-in" disabled={isBusy} onClick={() => runAction(() => openConnection(signInWithRiot))}>
-                Sign in with Riot
-              </button>
-              <button className="text-button" disabled={isBusy} onClick={() => runAction(connect)}>
-                Retry
-              </button>
-            </div>
-          )}
-        </div>
+        <span className="demo-flag" title={connection.demoReason}>
+          Demo
+        </span>
       )}
-      {actionError && <p className="error-text">{actionError}</p>}
+      {connection.demoReason && isTauri() && (
+        <>
+          <button className="text-button" disabled={isBusy} onClick={() => runAction(connect)}>
+            Retry
+          </button>
+          <button className="button primary" disabled={isBusy} onClick={() => runAction(() => openConnection(signInWithRiot))}>
+            Sign in with Riot
+          </button>
+        </>
+      )}
       {identity.data && (
-        <div className="identity-chip">
+        <>
+          <span>
+            {identity.data.gameName}
+            <span className="tag">#{identity.data.tagLine}</span>
+          </span>
           <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
-          <div>
-            <span>
-              {identity.data.gameName}
-              <span className="tag">#{identity.data.tagLine}</span>
-            </span>
-            <small className="muted">Level {identity.data.accountLevel}</small>
-          </div>
-          {connection.isWebLogin && (
-            <button className="text-button" disabled={isBusy} onClick={() => runAction(signOut)}>
-              Sign out
-            </button>
-          )}
-        </div>
+        </>
+      )}
+      {connection.isWebLogin && (
+        <button className="text-button" disabled={isBusy} onClick={() => runAction(signOut)}>
+          Sign out
+        </button>
       )}
     </div>
+  );
+}
+
+function StatusBar() {
+  const sync = useSync();
+  const percent = sync.progress && sync.progress.total > 0 ? (sync.progress.done / sync.progress.total) * 100 : 0;
+  let message = "Matches up to date";
+  if (sync.isSyncing) {
+    message = sync.progress ? `Syncing matches ${sync.progress.done} / ${sync.progress.total}` : "Checking match history";
+  } else if (sync.error) {
+    message = `Sync failed: ${sync.error}`;
+  } else if (sync.report && sync.report.newMatches > 0) {
+    message = `Saved ${sync.report.newMatches} new matches`;
+  }
+  return (
+    <footer className="statusbar">
+      <span>{message}</span>
+      {sync.isSyncing && (
+        <div className="sync-track">
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      <button className="text-button" disabled={sync.isSyncing} onClick={sync.startSync}>
+        Sync now
+      </button>
+    </footer>
   );
 }
 
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [routeId, setRouteId] = useState<RouteId>("live");
+  const sync = useMatchSync(connection?.client ?? null);
 
   useEffect(() => {
     let isCurrent = true;
@@ -134,28 +159,35 @@ export default function App() {
 
   return (
     <RiotClientContext.Provider value={connection?.client ?? null}>
-      <div className="app">
-        <aside className="sidebar">
-          <div className="brand">VALDESK</div>
-          <nav>
-            {ROUTES.map((candidate) => (
-              <button
-                key={candidate.id}
-                className={candidate.id === routeId ? "nav-item active" : "nav-item"}
-                onClick={() => setRouteId(candidate.id)}
-              >
-                <Icon name={candidate.icon} />
-                {candidate.label}
-              </button>
-            ))}
-          </nav>
-          {connection && <AccountPanel connection={connection} onConnectionChange={setConnection} />}
-        </aside>
-        <main className="content">
-          <header className="content-header">{route.label}</header>
-          {connection && <ActiveView />}
-        </main>
-      </div>
+      <SyncContext.Provider value={sync}>
+        <div className="app">
+          <header className="masthead">
+            <div className="wordmark">
+              valdesk<span>.</span>
+            </div>
+            <nav>
+              {ROUTES.map((candidate, index) => (
+                <button
+                  key={candidate.id}
+                  className={candidate.id === routeId ? "nav-item active" : "nav-item"}
+                  onClick={() => setRouteId(candidate.id)}
+                >
+                  <b>{String(index + 1).padStart(ROUTE_NUMBER_WIDTH, "0")}</b>
+                  {candidate.label}
+                </button>
+              ))}
+            </nav>
+            {connection && <Account connection={connection} onConnectionChange={setConnection} />}
+          </header>
+          <main className="page">
+            <div className="page-title">
+              <h1>{route.label}</h1>
+            </div>
+            {connection && <ActiveView />}
+          </main>
+          {connection && <StatusBar />}
+        </div>
+      </SyncContext.Provider>
     </RiotClientContext.Provider>
   );
 }

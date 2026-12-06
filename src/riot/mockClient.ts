@@ -1,6 +1,8 @@
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { fetchMaps, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
+import { fetchAgents, fetchMaps, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
 import type {
+  Insights,
+  MatchRow,
   MissionProgress,
   Party,
   PartyMember,
@@ -8,6 +10,8 @@ import type {
   RankedUpdate,
   RiotClient,
   Storefront,
+  SyncProgress,
+  SyncReport,
   Wallet,
 } from "./types";
 
@@ -27,6 +31,50 @@ const RR_PER_TIER = 100;
 const STARTING_RR = 47;
 const MATCH_GAP_MS = 5.5 * SECONDS_PER_HOUR * 1000;
 const WEEKLY_PROGRESS_SHARE = [0.66, 0.4, 1];
+
+const DEMO_MATCH_COUNT = 24;
+const DEMO_AGENT_POOL = 4;
+const DEMO_SYNC_STEP_MS = 120;
+const DEMO_SYNC_STEPS = 6;
+const ROUNDS_TO_WIN = 13;
+const DEMO_KILLS = [22, 14, 19, 9, 25, 17, 12, 20, 16, 11, 23, 15];
+const DEMO_DEATHS = [15, 17, 13, 18, 14, 16, 19, 12, 17, 15, 13, 18];
+const DEMO_ROUNDS_LOST = [7, 13, 9, 13, 4, 11, 13, 10, 13, 8, 6, 13];
+
+const DEMO_INSIGHTS: Insights = {
+  rankedGames: 87,
+  current: { tier: ASCENDANT_2_TIER, rr: STARTING_RR },
+  mmr: {
+    gamesUsed: 30,
+    winRate: 0.57,
+    averageGain: 21.4,
+    averageLoss: 15.2,
+    balance: 6.2,
+    verdict: "above",
+    expectedRrPerGame: 5.7,
+    targets: [
+      { tier: 23, rrNeeded: 53, reachProbability: 0.97, medianGames: 9, lowGames: 4, highGames: 19 },
+      { tier: 24, rrNeeded: 153, reachProbability: 0.81, medianGames: 27, lowGames: 15, highGames: 52 },
+    ],
+  },
+  tilt: {
+    baseWinRate: 0.54,
+    byLossStreak: [
+      { label: "0", games: 49, wins: 30, smoothedWinRate: 0.61 },
+      { label: "1", games: 21, wins: 11, smoothedWinRate: 0.52 },
+      { label: "2", games: 10, wins: 3, smoothedWinRate: 0.37 },
+      { label: "3+", games: 7, wins: 2, smoothedWinRate: 0.37 },
+    ],
+    bySessionGame: [
+      { label: "1", games: 28, wins: 17, smoothedWinRate: 0.6 },
+      { label: "2", games: 24, wins: 14, smoothedWinRate: 0.57 },
+      { label: "3", games: 17, wins: 9, smoothedWinRate: 0.53 },
+      { label: "4", games: 10, wins: 4, smoothedWinRate: 0.44 },
+      { label: "5+", games: 8, wins: 3, smoothedWinRate: 0.42 },
+    ],
+    nextGame: { lossStreak: 2, sessionGame: 4, winProbability: 0.41, shouldTakeBreak: true },
+  },
+};
 
 const DEMO_PARTY_MATES = [
   { gameName: "Secret Agent", tagLine: "Riot", competitiveTier: 21, isReady: true, accountLevel: 212 },
@@ -144,6 +192,56 @@ export class MockRiotClient implements RiotClient {
       const progress = Math.round(mission.progressToComplete * WEEKLY_PROGRESS_SHARE[index]);
       return { missionId: mission.uuid, progress, isComplete: progress >= mission.progressToComplete };
     });
+  }
+
+  async syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport> {
+    for (let step = 1; step <= DEMO_SYNC_STEPS; step += 1) {
+      await new Promise((resolve) => setTimeout(resolve, DEMO_SYNC_STEP_MS));
+      onProgress({ done: step, total: DEMO_SYNC_STEPS });
+    }
+    return { newMatches: 0, failedMatches: 0, newRankUpdates: 0 };
+  }
+
+  async getMatches(limit: number): Promise<MatchRow[]> {
+    const [maps, agents] = await Promise.all([fetchMaps(), fetchAgents()]);
+    const competitiveMaps = maps.filter((map) => map.tacticalDescription);
+    const history = buildRankedHistory(competitiveMaps.map((map) => map.mapUrl));
+    return Array.from({ length: Math.min(limit, DEMO_MATCH_COUNT) }, (_, index) => {
+      const ranked = history[index % history.length];
+      const kills = DEMO_KILLS[index % DEMO_KILLS.length];
+      const roundsLost = DEMO_ROUNDS_LOST[index % DEMO_ROUNDS_LOST.length];
+      const won = roundsLost < ROUNDS_TO_WIN;
+      const roundsWon = won ? ROUNDS_TO_WIN : roundsLost - 3;
+      const roundsPlayed = roundsWon + roundsLost;
+      return {
+        matchId: `demo-${index}`,
+        startedAt: ranked.startedAt - Math.floor(index / history.length) * MATCH_GAP_MS * history.length,
+        lengthMs: roundsPlayed * 100_000,
+        queueId: "competitive",
+        mapId: ranked.mapId,
+        agentId: agents[index % DEMO_AGENT_POOL].uuid.toLowerCase(),
+        competitiveTier: ranked.tierAfter,
+        score: kills * 210 + roundsPlayed * 40,
+        roundsPlayed,
+        kills,
+        deaths: DEMO_DEATHS[index % DEMO_DEATHS.length],
+        assists: (index * 7) % 9,
+        damage: kills * 150 + roundsPlayed * 20,
+        headshots: kills + 6,
+        bodyshots: kills * 3,
+        legshots: index % 4,
+        firstKills: index % 5,
+        firstDeaths: (index + 2) % 4,
+        won,
+        roundsWon,
+        roundsLost,
+        rrEarned: won ? Math.abs(ranked.rankedRatingEarned) : -Math.abs(ranked.rankedRatingEarned),
+      };
+    });
+  }
+
+  async getInsights(): Promise<Insights> {
+    return DEMO_INSIGHTS;
   }
 
   private async pickCards(count: number) {

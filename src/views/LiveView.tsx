@@ -42,7 +42,7 @@ function QueueButton({ party, onToggled }: { party: Party; onToggled: () => void
     <>
       <div className="party-footer">
         <span className="pill">{formatQueue(party.queueId)}</span>
-        <button className={party.isQueueing ? "primary queueing" : "primary"} onClick={toggleQueue}>
+        <button className={party.isQueueing ? "button primary queueing" : "button primary"} onClick={toggleQueue}>
           <Icon name={party.isQueueing ? "stop" : "play"} />
           {party.isQueueing ? "Stop queue" : "Start"}
         </button>
