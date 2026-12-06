@@ -1276,3 +1276,49 @@ nav {
   margin-top: 14px;
   max-width: 80ch;
 }
+
+.duel-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.duel-row,
+.teammate-row {
+  display: grid;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+}
+
+.duel-row {
+  grid-template-columns: minmax(0, 1fr) 220px 64px 40px;
+}
+
+.teammate-row {
+  grid-template-columns: minmax(0, 1fr) auto 52px;
+}
+
+.duel-row > :nth-child(n + 3),
+.teammate-row > :nth-child(n + 2) {
+  text-align: right;
+}
+
+.duel-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 8px;
+}
+
+.duel-deaths {
+  justify-self: end;
+  height: 100%;
+  background: var(--drop);
+}
+
+.duel-kills {
+  height: 100%;
+  background: var(--ink);
+}

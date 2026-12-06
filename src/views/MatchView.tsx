@@ -1,9 +1,9 @@
 import { AsyncContent, Card, RankBadge, RankName } from "../components/ui";
-import { formatMatchDate, formatPercent, formatQueue } from "../format";
+import { formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent } from "../riot/content";
-import type { Buy, MatchRow, PlayerName, RoundFacts } from "../riot/types";
+import type { Buy, Duel, MatchRow, PlayerName, RoundFacts } from "../riot/types";
 import { NOT_APPLICABLE, StatCells } from "./MatchesView";
 
 const REGULATION_HALF = 12;
@@ -85,6 +85,63 @@ interface TeamTableProps {
   kastByPuuid: Map<string, number>;
 }
 
+function PlayerCell({ agent, name, isOwn }: { agent: Agent | undefined; name: PlayerName | undefined; isOwn: boolean }) {
+  return (
+    <span className="agent-cell">
+      {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+      <span className="player-name">
+        {name?.gameName || agent?.displayName || "Unknown"}
+        {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
+      </span>
+      {isOwn && <span className="you-tag">you</span>}
+    </span>
+  );
+}
+
+interface DuelsCardProps {
+  duels: Duel[];
+  players: MatchRow[];
+  names: Map<string, PlayerName>;
+  agentsById: Map<string, Agent>;
+}
+
+function DuelsCard({ duels, players, names, agentsById }: DuelsCardProps) {
+  const navigator = useNavigator();
+  const most = Math.max(1, ...duels.map((duel) => Math.max(duel.kills, duel.deaths)));
+  return (
+    <Card title="Duels">
+      <div className="duel-list">
+        {duels.map((duel) => {
+          const opponent = players.find((player) => player.puuid === duel.opponent);
+          const net = duel.kills - duel.deaths;
+          return (
+            <button
+              key={duel.opponent}
+              className="duel-row clickable"
+              onClick={() => navigator.open({ kind: "player", puuid: duel.opponent })}
+            >
+              <PlayerCell
+                agent={opponent ? agentsById.get(opponent.agentId) : undefined}
+                name={names.get(duel.opponent)}
+                isOwn={false}
+              />
+              <div className="duel-bars">
+                <span className="duel-deaths" style={{ width: `${(duel.deaths / most) * 100}%` }} />
+                <span className="duel-kills" style={{ width: `${(duel.kills / most) * 100}%` }} />
+              </div>
+              <span>
+                {duel.kills} – {duel.deaths}
+              </span>
+              <strong className={net > 0 ? "gain" : net < 0 ? "drop" : "muted"}>{formatSigned(net)}</strong>
+            </button>
+          );
+        })}
+      </div>
+      <p className="muted round-legend">Kills on each opponent against deaths to them. Red bar grows left with deaths.</p>
+    </Card>
+  );
+}
+
 function teamLabel(players: MatchRow[], focusPuuid: string, ownPuuid: string): string {
   if (!players.some((player) => player.puuid === focusPuuid)) return "Opponents";
   return focusPuuid === ownPuuid ? "Your team" : "Their team";
@@ -125,14 +182,7 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuu
                 onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
               >
                 <td>
-                  <span className="agent-cell">
-                    {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
-                    <span className="player-name">
-                      {name?.gameName || agent?.displayName || "Unknown"}
-                      {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
-                    </span>
-                    {player.puuid === ownPuuid && <span className="you-tag">you</span>}
-                  </span>
+                  <PlayerCell agent={agent} name={name} isOwn={player.puuid === ownPuuid} />
                 </td>
                 <td>
                   <span className="agent-cell">
@@ -207,6 +257,9 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
                 kastByPuuid={kastByPuuid}
               />
             ))}
+            {rounds.duels.length > 0 && first.roundsPlayed > 1 && (
+              <DuelsCard duels={rounds.duels} players={players} names={names} agentsById={agentsById} />
+            )}
           </div>
         );
       }}

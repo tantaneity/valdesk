@@ -1,7 +1,7 @@
 import { AsyncContent, Card } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatPercent } from "../format";
-import { useAsync, useRiotClient, useSync } from "../hooks";
+import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchWeaponsById } from "../riot/content";
 import type { Weapon } from "../riot/content";
 import type { ItemKills, MatchRow, RoundStats, Tally } from "../riot/types";
@@ -9,8 +9,8 @@ import { isRoundBased, perRound } from "./MatchesView";
 
 const TREND_MATCHES = 30;
 const TREND_WINDOW = 5;
-const CHART_WIDTH = 640;
-const CHART_HEIGHT = 170;
+const CHART_WIDTH = 1080;
+const CHART_HEIGHT = 220;
 const CHART_PADDING = 14;
 const AXIS_GUTTER = 40;
 const AXIS_LABEL_OFFSET = 4;
@@ -215,6 +215,53 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
   );
 }
 
+const EVEN_ODDS = 0.5;
+
+function TeammatesCard({ puuid }: { puuid: string }) {
+  const client = useRiotClient();
+  const navigator = useNavigator();
+  const { dataVersion } = useSync();
+  const state = useAsync(async () => {
+    const teammates = await client.getTeammates(puuid);
+    const names = teammates.length > 0 ? await client.getNames(teammates.map((mate) => mate.puuid)) : new Map();
+    return { teammates, names };
+  }, [client, puuid, dataVersion]);
+  return (
+    <Card title="Played with">
+      <AsyncContent state={state}>
+        {({ teammates, names }) =>
+          teammates.length === 0 ? (
+            <p className="empty-note">Nobody shared a team with you in three or more saved games.</p>
+          ) : (
+            <div className="rate-table">
+              {teammates.map((mate) => {
+                const name = names.get(mate.puuid);
+                const winRate = share(mate.wins, mate.games);
+                return (
+                  <button
+                    key={mate.puuid}
+                    className="teammate-row clickable"
+                    onClick={() => navigator.open({ kind: "player", puuid: mate.puuid })}
+                  >
+                    <span className="player-name">
+                      {name?.gameName ?? "Unknown"}
+                      {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
+                    </span>
+                    <span className="muted">
+                      {mate.wins} / {mate.games} won
+                    </span>
+                    <strong className={winRate >= EVEN_ODDS ? "gain" : "drop"}>{formatPercent(winRate)}</strong>
+                  </button>
+                );
+              })}
+            </div>
+          )
+        }
+      </AsyncContent>
+    </Card>
+  );
+}
+
 export function RoundStatsPanel({ puuid }: { puuid: string }) {
   const client = useRiotClient();
   const { dataVersion } = useSync();
@@ -267,6 +314,7 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
               <Card title="Kills by weapon">
                 <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
               </Card>
+              <TeammatesCard puuid={puuid} />
             </div>
             <Card title="Form">
               <TrendChart matches={ranked} />

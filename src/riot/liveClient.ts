@@ -6,6 +6,7 @@ import type {
   Insights,
   MatchRounds,
   RoundStats,
+  Teammate,
   LiveMatch,
   MatchRow,
   MissionProgress,
@@ -378,6 +379,10 @@ class LiveRiotClient implements RiotClient {
 
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds> {
     return invoke<MatchRounds>("get_match_rounds", { matchId, puuid });
+  }
+
+  getTeammates(puuid?: string): Promise<Teammate[]> {
+    return invoke<Teammate[]>("get_teammates", { puuid: puuid ?? null });
   }
 
   private async fetchNames(puuids: string[]): Promise<Map<string, RawName>> {

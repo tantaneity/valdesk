@@ -6,6 +6,7 @@ import type {
   MatchRounds,
   RoundFacts,
   RoundStats,
+  Teammate,
   LiveMatch,
   MatchRow,
   MissionProgress,
@@ -41,6 +42,11 @@ const WEEKLY_PROGRESS_SHARE = [0.66, 0.4, 1];
 
 const DEMO_MATCH_COUNT = 24;
 const DEMO_HALF = 12;
+const DEMO_TEAMMATE_GAMES = [
+  [11, 7],
+  [6, 2],
+  [4, 3],
+];
 const DEMO_ROUND_STRIDE = 7;
 const DEMO_TOP_KAST = 0.82;
 const DEMO_KAST_STEP = 0.03;
@@ -406,7 +412,16 @@ export class MockRiotClient implements RiotClient {
         killItems: Array.from({ length: kills }, () => DEMO_VANDAL),
       };
     });
-    return { rounds, kast: players.map((player, index) => ({ puuid: player.puuid, kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP })) };
+    const opponents = players.filter((player) => player.teamId !== match.teamId);
+    return {
+      rounds,
+      kast: players.map((player, index) => ({ puuid: player.puuid, kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP })),
+      duels: opponents.map((player, index) => ({ opponent: player.puuid, kills: 6 - index, deaths: 2 + (index % 3) })),
+    };
+  }
+
+  async getTeammates(): Promise<Teammate[]> {
+    return DEMO_TEAMMATE_GAMES.map(([games, wins], index) => ({ puuid: `demo-player-${index + 1}`, games, wins }));
   }
 
   private async pickCards(count: number) {

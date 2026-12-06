@@ -192,6 +192,7 @@ export interface RiotClient {
   getInsights(): Promise<Insights>;
   getRoundStats(puuid?: string): Promise<RoundStats>;
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
+  getTeammates(puuid?: string): Promise<Teammate[]>;
 }
 
 export type Side = "attack" | "defense";
@@ -240,7 +241,20 @@ export interface RoundStats {
   weapons: ItemKills[];
 }
 
+export interface Duel {
+  opponent: string;
+  kills: number;
+  deaths: number;
+}
+
 export interface MatchRounds {
   rounds: RoundFacts[];
   kast: { puuid: string; kast: number }[];
+  duels: Duel[];
+}
+
+export interface Teammate {
+  puuid: string;
+  games: number;
+  wins: number;
 }
