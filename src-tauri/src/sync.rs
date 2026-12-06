@@ -72,22 +72,35 @@ fn parse<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, String> {
     serde_json::from_value(value).map_err(|error| format!("unexpected response: {error}"))
 }
 
-async fn fetch_match_ids(session: &RiotSession) -> Result<Vec<String>, String> {
+async fn fetch_match_ids(session: &RiotSession, puuid: &str, limit: usize) -> Result<Vec<String>, String> {
     let mut match_ids = Vec::new();
     loop {
         let start = match_ids.len();
         let path = format!(
-            "/match-history/v1/history/{}?startIndex={start}&endIndex={}",
-            session.puuid(),
-            start + HISTORY_PAGE_SIZE
+            "/match-history/v1/history/{puuid}?startIndex={start}&endIndex={}",
+            start + HISTORY_PAGE_SIZE.min(limit - start)
         );
         let page: HistoryPage = parse(get_with_retry(session, &path).await?)?;
         let is_last_page = page.history.is_empty();
         match_ids.extend(page.history.into_iter().map(|entry| entry.match_id));
-        if is_last_page || match_ids.len() >= page.total {
+        if is_last_page || match_ids.len() >= page.total.min(limit) {
             return Ok(match_ids);
         }
     }
+}
+
+async fn missing_match_ids(
+    session: &RiotSession,
+    database: &Mutex<Database>,
+    puuid: &str,
+    limit: usize,
+) -> Result<Vec<String>, String> {
+    let known = database.lock().map_err(|_| POISONED_DATABASE)?.known_match_ids()?;
+    Ok(fetch_match_ids(session, puuid, limit)
+        .await?
+        .into_iter()
+        .filter(|match_id| !known.contains(match_id))
+        .collect())
 }
 
 async fn store_match(session: &RiotSession, database: &Mutex<Database>, match_id: &str) -> Result<(), String> {
@@ -101,13 +114,12 @@ async fn store_match(session: &RiotSession, database: &Mutex<Database>, match_id
         .save_match(&details.match_info, &players, &details_json)
 }
 
-async fn sync_rank_updates(session: &RiotSession, database: &Mutex<Database>) -> Result<usize, String> {
+async fn sync_rank_updates(session: &RiotSession, database: &Mutex<Database>, puuid: &str) -> Result<usize, String> {
     let mut start = 0;
     let mut inserted_total = 0;
     loop {
         let path = format!(
-            "/mmr/v1/players/{}/competitiveupdates?startIndex={start}&endIndex={}&queue=competitive",
-            session.puuid(),
+            "/mmr/v1/players/{puuid}/competitiveupdates?startIndex={start}&endIndex={}&queue=competitive",
             start + RANK_UPDATES_PAGE_SIZE
         );
         let value = match get_with_retry(session, &path).await {
@@ -122,7 +134,7 @@ async fn sync_rank_updates(session: &RiotSession, database: &Mutex<Database>) ->
         let inserted = database
             .lock()
             .map_err(|_| POISONED_DATABASE)?
-            .save_rank_updates(session.puuid(), &page.matches)?;
+            .save_rank_updates(puuid, &page.matches)?;
         inserted_total += inserted;
         if inserted == 0 {
             return Ok(inserted_total);
@@ -137,18 +149,14 @@ fn report_progress(app: &AppHandle, done: usize, total: usize) {
     }
 }
 
-pub async fn sync_matches(app: &AppHandle, session: &RiotSession, database: &Mutex<Database>) -> Result<SyncReport, String> {
-    let _sync_guard = SYNC_LOCK.lock().await;
-    let known = database.lock().map_err(|_| POISONED_DATABASE)?.known_match_ids()?;
-    let missing: Vec<String> = fetch_match_ids(session)
-        .await?
-        .into_iter()
-        .filter(|match_id| !known.contains(match_id))
-        .collect();
-
+async fn store_matches(
+    session: &RiotSession,
+    database: &Mutex<Database>,
+    match_ids: &[String],
+    on_stored: impl Fn(usize),
+) -> SyncReport {
     let mut report = SyncReport { new_matches: 0, failed_matches: 0, new_rank_updates: 0 };
-    report_progress(app, 0, missing.len());
-    for (index, match_id) in missing.iter().enumerate() {
+    for (index, match_id) in match_ids.iter().enumerate() {
         match store_match(session, database, match_id).await {
             Ok(()) => report.new_matches += 1,
             Err(error) => {
@@ -156,9 +164,30 @@ pub async fn sync_matches(app: &AppHandle, session: &RiotSession, database: &Mut
                 report.failed_matches += 1;
             }
         }
-        report_progress(app, index + 1, missing.len());
+        on_stored(index + 1);
         tokio::time::sleep(REQUEST_SPACING).await;
     }
-    report.new_rank_updates = sync_rank_updates(session, database).await?;
+    report
+}
+
+pub async fn sync_matches(app: &AppHandle, session: &RiotSession, database: &Mutex<Database>) -> Result<SyncReport, String> {
+    let _sync_guard = SYNC_LOCK.lock().await;
+    let missing = missing_match_ids(session, database, session.puuid(), usize::MAX).await?;
+    report_progress(app, 0, missing.len());
+    let mut report = store_matches(session, database, &missing, |done| report_progress(app, done, missing.len())).await;
+    report.new_rank_updates = sync_rank_updates(session, database, session.puuid()).await?;
+    Ok(report)
+}
+
+pub async fn sync_player(
+    session: &RiotSession,
+    database: &Mutex<Database>,
+    puuid: &str,
+    match_count: usize,
+) -> Result<SyncReport, String> {
+    let _sync_guard = SYNC_LOCK.lock().await;
+    let missing = missing_match_ids(session, database, puuid, match_count).await?;
+    let mut report = store_matches(session, database, &missing, |_| {}).await;
+    report.new_rank_updates = sync_rank_updates(session, database, puuid).await?;
     Ok(report)
 }

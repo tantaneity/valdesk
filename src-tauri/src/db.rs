@@ -86,6 +86,8 @@ pub struct RankUpdate {
 #[serde(rename_all = "camelCase")]
 pub struct MatchRow {
     pub match_id: String,
+    pub puuid: String,
+    pub team_id: String,
     pub started_at: i64,
     pub length_ms: i64,
     pub queue_id: String,
@@ -233,52 +235,59 @@ impl Database {
         Ok(inserted)
     }
 
-    pub fn list_matches(&self, puuid: &str, limit: i64) -> Result<Vec<MatchRow>, String> {
-        let mut statement = self
-            .connection
-            .prepare(
-                "SELECT m.match_id, m.started_at, m.length_ms, m.queue_id, m.map_id, p.agent_id, p.competitive_tier,
-                        p.score, p.rounds_played, p.kills, p.deaths, p.assists, p.damage, p.headshots, p.bodyshots,
-                        p.legshots, p.first_kills, p.first_deaths, p.won, p.rounds_won, p.rounds_lost, r.rr_earned
-                 FROM match_players p
-                 JOIN matches m ON m.match_id = p.match_id
-                 LEFT JOIN rank_updates r ON r.match_id = p.match_id AND r.puuid = p.puuid
-                 WHERE p.puuid = ?1
-                 ORDER BY m.started_at DESC
-                 LIMIT ?2",
-            )
-            .map_err(sql_error)?;
+    fn query_match_rows(&self, filter: &str, parameters: impl rusqlite::Params) -> Result<Vec<MatchRow>, String> {
+        let sql = format!(
+            "SELECT m.match_id, p.puuid, p.team_id, m.started_at, m.length_ms, m.queue_id, m.map_id, p.agent_id,
+                    p.competitive_tier, p.score, p.rounds_played, p.kills, p.deaths, p.assists, p.damage, p.headshots,
+                    p.bodyshots, p.legshots, p.first_kills, p.first_deaths, p.won, p.rounds_won, p.rounds_lost,
+                    r.rr_earned
+             FROM match_players p
+             JOIN matches m ON m.match_id = p.match_id
+             LEFT JOIN rank_updates r ON r.match_id = p.match_id AND r.puuid = p.puuid
+             {filter}"
+        );
+        let mut statement = self.connection.prepare(&sql).map_err(sql_error)?;
         let rows = statement
-            .query_map(params![puuid, limit], |row| {
+            .query_map(parameters, |row| {
                 Ok(MatchRow {
                     match_id: row.get(0)?,
-                    started_at: row.get(1)?,
-                    length_ms: row.get(2)?,
-                    queue_id: row.get(3)?,
-                    map_id: row.get(4)?,
-                    agent_id: row.get(5)?,
-                    competitive_tier: row.get(6)?,
-                    score: row.get(7)?,
-                    rounds_played: row.get(8)?,
-                    kills: row.get(9)?,
-                    deaths: row.get(10)?,
-                    assists: row.get(11)?,
-                    damage: row.get(12)?,
-                    headshots: row.get(13)?,
-                    bodyshots: row.get(14)?,
-                    legshots: row.get(15)?,
-                    first_kills: row.get(16)?,
-                    first_deaths: row.get(17)?,
-                    won: row.get(18)?,
-                    rounds_won: row.get(19)?,
-                    rounds_lost: row.get(20)?,
-                    rr_earned: row.get(21)?,
+                    puuid: row.get(1)?,
+                    team_id: row.get(2)?,
+                    started_at: row.get(3)?,
+                    length_ms: row.get(4)?,
+                    queue_id: row.get(5)?,
+                    map_id: row.get(6)?,
+                    agent_id: row.get(7)?,
+                    competitive_tier: row.get(8)?,
+                    score: row.get(9)?,
+                    rounds_played: row.get(10)?,
+                    kills: row.get(11)?,
+                    deaths: row.get(12)?,
+                    assists: row.get(13)?,
+                    damage: row.get(14)?,
+                    headshots: row.get(15)?,
+                    bodyshots: row.get(16)?,
+                    legshots: row.get(17)?,
+                    first_kills: row.get(18)?,
+                    first_deaths: row.get(19)?,
+                    won: row.get(20)?,
+                    rounds_won: row.get(21)?,
+                    rounds_lost: row.get(22)?,
+                    rr_earned: row.get(23)?,
                 })
             })
             .map_err(sql_error)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(sql_error)?;
         Ok(rows)
+    }
+
+    pub fn list_matches(&self, puuid: &str, limit: i64) -> Result<Vec<MatchRow>, String> {
+        self.query_match_rows("WHERE p.puuid = ?1 ORDER BY m.started_at DESC LIMIT ?2", params![puuid, limit])
+    }
+
+    pub fn scoreboard(&self, match_id: &str) -> Result<Vec<MatchRow>, String> {
+        self.query_match_rows("WHERE p.match_id = ?1 ORDER BY p.team_id, p.score DESC", params![match_id])
     }
 
     pub fn ranked_games(&self, puuid: &str) -> Result<Vec<RankedGame>, String> {

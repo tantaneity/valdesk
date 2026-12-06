@@ -24,6 +24,7 @@ struct AppState {
 const POISONED_LOCK: &str = "session lock poisoned";
 const POISONED_DATABASE: &str = "database lock poisoned";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
+const PLAYER_MATCH_COUNT: usize = 10;
 
 impl AppState {
     fn store(&self, session: Option<RiotSession>) -> Result<(), String> {
@@ -93,13 +94,30 @@ async fn sync_matches(
 }
 
 #[tauri::command]
+async fn sync_player_matches(
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: String,
+) -> Result<SyncReport, String> {
+    let session = state.current()?;
+    sync::sync_player(&session, &database, &puuid, PLAYER_MATCH_COUNT).await
+}
+
+#[tauri::command]
 async fn list_matches(
     state: State<'_, AppState>,
     database: State<'_, Mutex<Database>>,
     limit: i64,
+    puuid: Option<String>,
 ) -> Result<Vec<MatchRow>, String> {
     let session = state.current()?;
-    database.lock().map_err(|_| POISONED_DATABASE)?.list_matches(session.puuid(), limit)
+    let player = puuid.as_deref().unwrap_or(session.puuid());
+    database.lock().map_err(|_| POISONED_DATABASE)?.list_matches(player, limit)
+}
+
+#[tauri::command]
+async fn get_scoreboard(database: State<'_, Mutex<Database>>, match_id: String) -> Result<Vec<MatchRow>, String> {
+    database.lock().map_err(|_| POISONED_DATABASE)?.scoreboard(&match_id)
 }
 
 #[tauri::command]
@@ -133,7 +151,9 @@ pub fn run() {
             riot_logout,
             riot_request,
             sync_matches,
+            sync_player_matches,
             list_matches,
+            get_scoreboard,
             get_insights
         ])
         .run(tauri::generate_context!())
