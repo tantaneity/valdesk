@@ -2,9 +2,9 @@ import { AsyncContent, Card } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
-import { fetchWeaponsById } from "../riot/content";
-import type { Weapon } from "../riot/content";
-import type { ItemKills, MatchRow, RoundStats, Tally } from "../riot/types";
+import { fetchMapsByUrl, fetchWeaponsById } from "../riot/content";
+import type { GameMap, Weapon } from "../riot/content";
+import type { ItemKills, MapSides, MatchRow, RoundStats, Tally } from "../riot/types";
 import { isRoundBased, perRound } from "./MatchesView";
 
 const TREND_MATCHES = 30;
@@ -217,6 +217,63 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
 
 const EVEN_ODDS = 0.5;
 
+interface MapsTableProps {
+  maps: MapSides[];
+  matches: MatchRow[];
+  mapsByUrl: Map<string, GameMap>;
+  baseline: number;
+}
+
+function SideCell({ tally, baseline }: { tally: Tally | undefined; baseline: number }) {
+  if (!tally || tally.rounds === 0) return <td className="muted">·</td>;
+  const winRate = share(tally.won, tally.rounds);
+  return (
+    <td title={`${tally.won} of ${tally.rounds} rounds`}>
+      <strong className={winRate >= baseline ? "gain" : "drop"}>{formatPercent(winRate)}</strong>
+    </td>
+  );
+}
+
+function MapsTable({ maps, matches, mapsByUrl, baseline }: MapsTableProps) {
+  const rows = maps
+    .map((map) => ({ ...map, games: matches.filter((match) => match.mapId === map.mapId) }))
+    .filter((row) => row.games.length > 0)
+    .sort((left, right) => right.games.length - left.games.length);
+  return (
+    <table className="match-table breakdown">
+      <thead>
+        <tr>
+          <th>Map</th>
+          <th>Games</th>
+          <th>Won</th>
+          <th>Attack</th>
+          <th>Defense</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => {
+          const map = mapsByUrl.get(row.mapId);
+          const wins = row.games.filter((match) => match.won).length;
+          return (
+            <tr key={row.mapId}>
+              <td>
+                <span className="agent-cell">
+                  {map && <img className="map-thumb" src={map.listViewIcon} alt="" />}
+                  {map?.displayName ?? "Unknown map"}
+                </span>
+              </td>
+              <td>{row.games.length}</td>
+              <td>{formatPercent(share(wins, row.games.length))}</td>
+              <SideCell tally={tallyOf(row.sides, "attack")} baseline={baseline} />
+              <SideCell tally={tallyOf(row.sides, "defense")} baseline={baseline} />
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 function TeammatesCard({ puuid }: { puuid: string }) {
   const client = useRiotClient();
   const navigator = useNavigator();
@@ -271,13 +328,14 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
         client.getRoundStats(puuid),
         fetchWeaponsById(),
         client.getMatches(STAT_MATCH_LIMIT, puuid),
+        fetchMapsByUrl(),
       ]),
     [client, puuid, dataVersion],
   );
 
   return (
     <AsyncContent state={state} skeletonRows={6}>
-      {([stats, weaponsById, matches]) => {
+      {([stats, weaponsById, matches, mapsByUrl]) => {
         if (stats.rounds === 0) return <p className="empty-note">No ranked rounds saved yet, so nothing to break down.</p>;
         const baseline = share(
           stats.sides.reduce((total, tally) => total + tally.won, 0),
@@ -316,6 +374,9 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
               </Card>
               <TeammatesCard puuid={puuid} />
             </div>
+            <Card title="Maps">
+              <MapsTable maps={stats.maps} matches={ranked} mapsByUrl={mapsByUrl} baseline={baseline} />
+            </Card>
             <Card title="Form">
               <TrendChart matches={ranked} />
             </Card>

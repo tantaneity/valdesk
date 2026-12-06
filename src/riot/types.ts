@@ -239,6 +239,12 @@ export interface RoundStats {
   clutches: Tally[];
   multikills: Tally[];
   weapons: ItemKills[];
+  maps: MapSides[];
+}
+
+export interface MapSides {
+  mapId: string;
+  sides: Tally[];
 }
 
 export interface Duel {

@@ -12,9 +12,17 @@ const WEAPON_DAMAGE: &str = "Weapon";
 const MULTIKILL_SIZES: [i64; 4] = [2, 3, 4, 5];
 const CLUTCH_SIZES: [i64; 5] = [1, 2, 3, 4, 5];
 
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct MatchInfoRef {
+    map_id: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RoundDetails {
+    #[serde(default)]
+    match_info: MatchInfoRef,
     players: Vec<RosterEntry>,
     #[serde(default)]
     round_results: Vec<RoundOutcome>,
@@ -130,6 +138,18 @@ pub struct ItemKills {
     pub kills: i64,
 }
 
+pub struct MatchFacts {
+    pub map_id: String,
+    pub rounds: Vec<RoundFacts>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MapSides {
+    pub map_id: String,
+    pub sides: Vec<Tally>,
+}
+
 #[derive(Serialize, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RoundStats {
@@ -144,6 +164,7 @@ pub struct RoundStats {
     pub clutches: Vec<Tally>,
     pub multikills: Vec<Tally>,
     pub weapons: Vec<ItemKills>,
+    pub maps: Vec<MapSides>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -306,8 +327,9 @@ fn facts_for_player(details: &RoundDetails, puuid: &str) -> Vec<RoundFacts> {
     details.round_results.iter().map(|round| facts_for_round(round, &details.kills, &context)).collect()
 }
 
-pub fn round_facts(details_json: &str, puuid: &str) -> Result<Vec<RoundFacts>, String> {
-    Ok(facts_for_player(&parse(details_json)?, puuid))
+pub fn match_facts(details_json: &str, puuid: &str) -> Result<MatchFacts, String> {
+    let details = parse(details_json)?;
+    Ok(MatchFacts { rounds: facts_for_player(&details, puuid), map_id: details.match_info.map_id })
 }
 
 fn kast_share(rounds: &[RoundFacts]) -> f64 {
@@ -357,12 +379,29 @@ fn key_of<T: Serialize>(value: T) -> String {
     serde_json::to_value(value).ok().and_then(|value| value.as_str().map(str::to_string)).unwrap_or_default()
 }
 
-pub fn aggregate(matches: &[Vec<RoundFacts>]) -> RoundStats {
-    let rounds: Vec<&RoundFacts> = matches.iter().flatten().collect();
-    let sides = [Side::Attack, Side::Defense]
+fn side_tallies(rounds: &[&RoundFacts]) -> Vec<Tally> {
+    [Side::Attack, Side::Defense]
         .into_iter()
         .map(|side| tally(&key_of(side), rounds.iter().copied().filter(|round| round.side == Some(side))))
+        .collect()
+}
+
+fn map_sides(matches: &[MatchFacts]) -> Vec<MapSides> {
+    let mut rounds_by_map: HashMap<&str, Vec<&RoundFacts>> = HashMap::new();
+    for facts in matches {
+        rounds_by_map.entry(&facts.map_id).or_default().extend(&facts.rounds);
+    }
+    let mut maps: Vec<MapSides> = rounds_by_map
+        .into_iter()
+        .map(|(map_id, rounds)| MapSides { map_id: map_id.to_string(), sides: side_tallies(&rounds) })
         .collect();
+    maps.sort_by(|left, right| left.map_id.cmp(&right.map_id));
+    maps
+}
+
+pub fn aggregate(matches: &[MatchFacts]) -> RoundStats {
+    let rounds: Vec<&RoundFacts> = matches.iter().flat_map(|facts| &facts.rounds).collect();
+    let sides = side_tallies(&rounds);
     let openings = [Opening::MyKill, Opening::TeamKill, Opening::MyDeath, Opening::TeamDeath]
         .into_iter()
         .map(|opening| tally(&key_of(opening), rounds.iter().copied().filter(|round| round.opening == Some(opening))))
@@ -387,7 +426,7 @@ pub fn aggregate(matches: &[Vec<RoundFacts>]) -> RoundStats {
         item_counts.into_iter().map(|(item, kills)| ItemKills { item: item.to_string(), kills }).collect();
     weapons.sort_by(|left, right| right.kills.cmp(&left.kills).then_with(|| left.item.cmp(&right.item)));
     RoundStats {
-        matches: matches.iter().filter(|facts| !facts.is_empty()).count() as i64,
+        matches: matches.iter().filter(|facts| !facts.rounds.is_empty()).count() as i64,
         rounds: rounds.len() as i64,
         kast_rounds: rounds.iter().filter(|round| round.kast).count() as i64,
         deaths: rounds.iter().filter(|round| round.died).count() as i64,
@@ -398,6 +437,7 @@ pub fn aggregate(matches: &[Vec<RoundFacts>]) -> RoundStats {
         clutches,
         multikills,
         weapons,
+        maps: map_sides(matches),
     }
 }
 
@@ -431,6 +471,7 @@ mod tests {
                 .join(",");
         format!(
             r#"{{
+            "matchInfo": {{"mapId": "/Game/Maps/Ascent/Ascent"}},
             "players": [
                 {{"subject": "me", "teamId": "Blue"}}, {{"subject": "mate", "teamId": "Blue"}},
                 {{"subject": "foe1", "teamId": "Red"}}, {{"subject": "foe2", "teamId": "Red"}}, {{"subject": "foe3", "teamId": "Red"}}
@@ -447,7 +488,7 @@ mod tests {
     }
 
     fn facts() -> Vec<RoundFacts> {
-        round_facts(&sample(), "me").unwrap()
+        match_facts(&sample(), "me").unwrap().rounds
     }
 
     #[test]
@@ -474,11 +515,19 @@ mod tests {
 
     #[test]
     fn should_count_weapon_kills_and_multikills_when_aggregating() {
-        let stats = aggregate(&[facts()]);
+        let stats = aggregate(&[match_facts(&sample(), "me").unwrap()]);
         assert_eq!(stats.weapons, vec![ItemKills { item: VANDAL.to_lowercase(), kills: 4 }]);
         let triple = stats.multikills.iter().find(|tally| tally.key == "3").unwrap();
         assert_eq!((triple.rounds, triple.won), (1, 1));
         assert_eq!((stats.rounds, stats.kast_rounds, stats.deaths, stats.traded_deaths), (2, 2, 1, 1));
+    }
+
+    #[test]
+    fn should_split_side_rounds_by_map_when_aggregating() {
+        let stats = aggregate(&[match_facts(&sample(), "me").unwrap()]);
+        let ascent = stats.maps.iter().find(|map| map.map_id == "/Game/Maps/Ascent/Ascent").unwrap();
+        let defense = ascent.sides.iter().find(|tally| tally.key == "defense").unwrap();
+        assert_eq!((stats.maps.len(), defense.rounds, defense.won), (1, 2, 2));
     }
 
     #[test]

@@ -140,7 +140,7 @@ async fn get_round_stats(
     let documents = database.lock().map_err(|_| POISONED_DATABASE)?.competitive_details_json(player, ROUND_STATS_MATCHES)?;
     let facts = documents
         .iter()
-        .map(|document| round_stats::round_facts(document, player))
+        .map(|document| round_stats::match_facts(document, player))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(round_stats::aggregate(&facts))
 }
