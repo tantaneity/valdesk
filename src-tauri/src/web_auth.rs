@@ -1,26 +1,29 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde_json::json;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tokio::sync::oneshot;
 
 use crate::riot::{Deployment, Tokens, read_json};
 
 const AUTHORIZE_URL: &str = "https://auth.riotgames.com/authorize?redirect_uri=https%3A%2F%2Fplayvalorant.com%2Fopt_in&client_id=play-valorant-web-prod&response_type=token%20id_token&nonce=1&scope=account%20openid";
 const REDIRECT_HOST: &str = "playvalorant.com";
+const BLANK_PAGE: &str = "about:blank";
 const ENTITLEMENTS_URL: &str = "https://entitlements.auth.riotgames.com/api/token/v1";
 const USERINFO_URL: &str = "https://auth.riotgames.com/userinfo";
 const GEO_URL: &str = "https://riot-geo.pas.si.riotgames.com/pas/v1/product/valorant";
+pub const MAIN_WINDOW_LABEL: &str = "main";
 const LOGIN_WINDOW_LABEL: &str = "riot-login";
 const LOGIN_WINDOW_TITLE: &str = "Sign in with Riot";
 const LOGIN_WINDOW_SIZE: (f64, f64) = (480.0, 720.0);
 const LOGIN_MARKER_FILE: &str = "riot-web-login";
 const SILENT_LOGIN_TIMEOUT: Duration = Duration::from_secs(15);
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
+static LOGIN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const SHARDS_BY_REGION: [(&str, &str); 3] = [("latam", "na"), ("br", "na"), ("pbe", "pbe")];
 
 #[derive(Debug, PartialEq)]
@@ -83,10 +86,12 @@ pub fn shard_for_region(region: &str) -> String {
         .to_string()
 }
 
-type TokenSender = Arc<Mutex<Option<oneshot::Sender<Result<AuthTokens, String>>>>>;
+type LoginResult = Result<AuthTokens, String>;
 
-fn deliver(sender: &TokenSender, result: Result<AuthTokens, String>) {
-    let Some(sender) = sender.lock().ok().and_then(|mut slot| slot.take()) else {
+static PENDING_LOGIN: Mutex<Option<oneshot::Sender<LoginResult>>> = Mutex::new(None);
+
+fn deliver(result: LoginResult) {
+    let Some(sender) = PENDING_LOGIN.lock().ok().and_then(|mut slot| slot.take()) else {
         return;
     };
     if sender.send(result).is_err() {
@@ -94,47 +99,61 @@ fn deliver(sender: &TokenSender, result: Result<AuthTokens, String>) {
     }
 }
 
-pub async fn authorize(app: &AppHandle, mode: LoginMode) -> Result<AuthTokens, String> {
-    if let Some(stale) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
-        stale.destroy().map_err(|error| error.to_string())?;
+fn parse_url(raw: &str) -> Result<Url, String> {
+    raw.parse().map_err(|error| format!("bad URL {raw}: {error}"))
+}
+
+fn login_window(app: &AppHandle) -> Result<WebviewWindow, String> {
+    if let Some(window) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
+        return Ok(window);
     }
-    let (sender, receiver) = oneshot::channel();
-    let sender: TokenSender = Arc::new(Mutex::new(Some(sender)));
-    let navigation_sender = sender.clone();
-    let page_load_sender = sender.clone();
-    let close_sender = sender.clone();
+    let window = WebviewWindowBuilder::new(app, LOGIN_WINDOW_LABEL, WebviewUrl::External(parse_url(BLANK_PAGE)?))
+        .title(LOGIN_WINDOW_TITLE)
+        .inner_size(LOGIN_WINDOW_SIZE.0, LOGIN_WINDOW_SIZE.1)
+        .visible(false)
+        .on_navigation(|url| match parse_redirect(url) {
+            Some(tokens) => {
+                deliver(Ok(tokens));
+                false
+            }
+            None => true,
+        })
+        .on_page_load(|window, payload| {
+            if payload.event() != PageLoadEvent::Finished {
+                return;
+            }
+            if let Some(tokens) = window.url().ok().as_ref().and_then(parse_redirect) {
+                deliver(Ok(tokens));
+            }
+        })
+        .build()
+        .map_err(|error| error.to_string())?;
 
-    let window = WebviewWindowBuilder::new(
-        app,
-        LOGIN_WINDOW_LABEL,
-        WebviewUrl::External(AUTHORIZE_URL.parse().map_err(|error| format!("{error}"))?),
-    )
-    .title(LOGIN_WINDOW_TITLE)
-    .inner_size(LOGIN_WINDOW_SIZE.0, LOGIN_WINDOW_SIZE.1)
-    .visible(mode == LoginMode::Interactive)
-    .on_navigation(move |url| match parse_redirect(url) {
-        Some(tokens) => {
-            deliver(&navigation_sender, Ok(tokens));
-            false
-        }
-        None => true,
-    })
-    .on_page_load(move |window, payload| {
-        if payload.event() != PageLoadEvent::Finished {
-            return;
-        }
-        if let Some(tokens) = window.url().ok().as_ref().and_then(parse_redirect) {
-            deliver(&page_load_sender, Ok(tokens));
-        }
-    })
-    .build()
-    .map_err(|error| error.to_string())?;
-
+    let handle = window.clone();
     window.on_window_event(move |event| {
-        if matches!(event, WindowEvent::Destroyed) {
-            deliver(&close_sender, Err("login window was closed".to_string()));
+        let WindowEvent::CloseRequested { api, .. } = event else {
+            return;
+        };
+        api.prevent_close();
+        if let Err(error) = handle.hide() {
+            eprintln!("could not hide login window: {error}");
         }
+        deliver(Err("login window was closed".to_string()));
     });
+    Ok(window)
+}
+
+pub async fn authorize(app: &AppHandle, mode: LoginMode) -> LoginResult {
+    let _login_guard = LOGIN_LOCK.lock().await;
+    let (sender, receiver) = oneshot::channel();
+    *PENDING_LOGIN.lock().map_err(|_| "login state lock poisoned")? = Some(sender);
+
+    let window = login_window(app)?;
+    window.navigate(parse_url(AUTHORIZE_URL)?).map_err(|error| error.to_string())?;
+    if mode == LoginMode::Interactive {
+        window.show().map_err(|error| error.to_string())?;
+        window.set_focus().map_err(|error| error.to_string())?;
+    }
 
     let cancelled = || Err("login was cancelled".to_string());
     let outcome = match mode {
@@ -144,9 +163,7 @@ pub async fn authorize(app: &AppHandle, mode: LoginMode) -> Result<AuthTokens, S
             Err(_) => Err("Riot session expired, sign in again".to_string()),
         },
     };
-    if let Some(window) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
-        window.destroy().map_err(|error| error.to_string())?;
-    }
+    window.hide().map_err(|error| error.to_string())?;
     outcome
 }
 
@@ -212,7 +229,7 @@ pub fn forget_login(app: &AppHandle) -> Result<(), String> {
     if marker.exists() {
         std::fs::remove_file(marker).map_err(|error| error.to_string())?;
     }
-    let main_window = app.get_webview_window("main").ok_or("main window not found")?;
+    let main_window = app.get_webview_window(MAIN_WINDOW_LABEL).ok_or("main window not found")?;
     main_window.clear_all_browsing_data().map_err(|error| error.to_string())
 }
 

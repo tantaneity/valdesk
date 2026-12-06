@@ -5,7 +5,7 @@ use std::sync::{Arc, RwLock};
 
 use riot::{RiotSession, Service, SessionInfo};
 use serde_json::Value;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State, WindowEvent};
 use web_auth::LoginMode;
 
 #[derive(Default)]
@@ -76,6 +76,11 @@ async fn riot_request(
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::default())
+        .on_window_event(|window, event| {
+            if window.label() == web_auth::MAIN_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .invoke_handler(tauri::generate_handler![riot_connect, riot_login, riot_logout, riot_request])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
