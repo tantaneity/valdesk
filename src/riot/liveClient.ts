@@ -13,6 +13,9 @@ import type {
 } from "./types";
 
 type Service = "pd" | "glz";
+
+const PLAYER_OFFLINE_ERROR = "PLAYER_DOES_NOT_EXIST";
+const GAME_NOT_RUNNING_MESSAGE = "Launch VALORANT to see your party";
 type Method = "GET" | "POST" | "PUT";
 
 interface SessionInfo {
@@ -49,7 +52,11 @@ interface RawName {
 }
 
 interface RawLoadout {
-  Identity: { PlayerCardID: string; PlayerTitleID: string; AccountLevel: number };
+  Identity: { PlayerCardID: string; PlayerTitleID: string };
+}
+
+interface RawAccountXp {
+  Progress: { Level: number };
 }
 
 interface RawCompetitiveUpdates {
@@ -106,16 +113,17 @@ class LiveRiotClient implements RiotClient {
   }
 
   async getIdentity(): Promise<PlayerIdentity> {
-    const [names, loadout] = await Promise.all([
+    const [names, loadout, accountXp] = await Promise.all([
       this.fetchNames([this.puuid]),
-      request<RawLoadout>("pd", "GET", `/personalization/v2/players/${this.puuid}/playerloadout`),
+      request<RawLoadout>("pd", "GET", `/personalization/v3/players/${this.puuid}/playerloadout`),
+      request<RawAccountXp>("pd", "GET", `/account-xp/v1/players/${this.puuid}`),
     ]);
     const name = names.get(this.puuid);
     return {
       puuid: this.puuid,
       gameName: name?.GameName ?? "",
       tagLine: name?.TagLine ?? "",
-      accountLevel: loadout.Identity.AccountLevel,
+      accountLevel: accountXp.Progress.Level,
       playerCardId: loadout.Identity.PlayerCardID,
       playerTitleId: loadout.Identity.PlayerTitleID,
     };
@@ -170,7 +178,9 @@ class LiveRiotClient implements RiotClient {
       "glz",
       "GET",
       `/parties/v1/players/${this.puuid}`,
-    );
+    ).catch((reason: unknown) => {
+      throw String(reason).includes(PLAYER_OFFLINE_ERROR) ? new Error(GAME_NOT_RUNNING_MESSAGE) : reason;
+    });
     const party = await request<RawParty>("glz", "GET", `/parties/v1/parties/${CurrentPartyID}`);
     const names = await this.fetchNames(party.Members.map((member) => member.Subject));
     return {
