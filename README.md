@@ -6,13 +6,15 @@ Two ways in. On the Windows PC where VALORANT runs, there's no login at all: the
 
 Riot only keeps your last hundred or so matches, so the app copies them into a local SQLite file (raw match JSON included) every time it connects. On top of that sit two reads. A hidden MMR guess: compare what wins pay with what losses cost over your last 30 rated games, then simulate a couple thousand futures to say how many games the next division is away. And a tilt check that splits your ranked games into sessions and asks whether you win less after a loss streak or deep into a night (a tiny logistic regression, nothing fancier).
 
+The saved JSON also gets replayed round by round. Who died first, who was last alive, what each team bought, whether a teammate punished your killer within five seconds. That turns into a Stats tab (attack vs defense, opening duels, eco and full buy win rates, clutches, multikills, kills per weapon, KAST, an ACS form line) and, inside a match, a round strip, KAST per player and your duels against each opponent.
+
 No game and no login? Demo data, built from real skins, cards and ranks. That's also what a plain browser gets.
 
 ```
 npm install
 npm run tauri dev     desktop app: Riot Client if it is up, else saved Riot login
 npm run dev           browser preview with demo data
-cargo test            run from src-tauri: parsing, match summaries, MMR and tilt math
+cargo test            run from src-tauri: parsing, match summaries, round stats, MMR and tilt math
 ```
 
 Static content (skins, cards, ranks, maps) comes from [valorant-api.com](https://valorant-api.com).
