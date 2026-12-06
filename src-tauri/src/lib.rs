@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use analytics::Insights;
-use db::{Database, MatchRow};
+use db::{Database, MatchRow, PlayerCard};
 use riot::{RiotSession, Service, SessionInfo};
 use sync::SyncReport;
 use serde_json::Value;
@@ -116,6 +116,11 @@ async fn list_matches(
 }
 
 #[tauri::command]
+async fn get_player_card(database: State<'_, Mutex<Database>>, puuid: String) -> Result<Option<PlayerCard>, String> {
+    database.lock().map_err(|_| POISONED_DATABASE)?.player_card(&puuid)
+}
+
+#[tauri::command]
 async fn get_scoreboard(database: State<'_, Mutex<Database>>, match_id: String) -> Result<Vec<MatchRow>, String> {
     database.lock().map_err(|_| POISONED_DATABASE)?.scoreboard(&match_id)
 }
@@ -154,6 +159,7 @@ pub fn run() {
             sync_player_matches,
             list_matches,
             get_scoreboard,
+            get_player_card,
             get_insights
         ])
         .run(tauri::generate_context!())

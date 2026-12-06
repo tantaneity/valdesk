@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::match_details::{MatchInfo, PlayerLine};
@@ -109,6 +109,15 @@ pub struct MatchRow {
     pub rounds_won: i64,
     pub rounds_lost: i64,
     pub rr_earned: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerCard {
+    pub card_id: String,
+    pub title_id: String,
+    pub account_level: i64,
+    pub level_border_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -290,6 +299,30 @@ impl Database {
         self.query_match_rows("WHERE p.match_id = ?1 ORDER BY p.team_id, p.score DESC", params![match_id])
     }
 
+    pub fn player_card(&self, puuid: &str) -> Result<Option<PlayerCard>, String> {
+        self.connection
+            .query_row(
+                "SELECT json_extract(j.value, '$.playerCard'), json_extract(j.value, '$.playerTitle'),
+                        json_extract(j.value, '$.accountLevel'), json_extract(j.value, '$.preferredLevelBorder')
+                 FROM match_players p
+                 JOIN matches m ON m.match_id = p.match_id, json_each(m.details_json, '$.players') j
+                 WHERE p.puuid = ?1 AND json_extract(j.value, '$.subject') = p.puuid
+                 ORDER BY m.started_at DESC
+                 LIMIT 1",
+                params![puuid],
+                |row| {
+                    Ok(PlayerCard {
+                        card_id: row.get(0)?,
+                        title_id: row.get(1)?,
+                        account_level: row.get(2)?,
+                        level_border_id: row.get(3)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql_error)
+    }
+
     pub fn ranked_games(&self, puuid: &str) -> Result<Vec<RankedGame>, String> {
         let mut statement = self
             .connection
@@ -324,5 +357,49 @@ impl Database {
             .collect::<Result<Vec<_>, _>>()
             .map_err(sql_error)?;
         Ok(games)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PLAYER: &str = "player-a";
+
+    fn insert_match(database: &Database, match_id: &str, started_at: i64, card_id: &str) {
+        let details = format!(
+            r#"{{"players":[{{"subject":"other","playerCard":"x"}},{{"subject":"{PLAYER}","playerCard":"{card_id}","playerTitle":"title","accountLevel":134,"preferredLevelBorder":"border"}}]}}"#
+        );
+        database
+            .connection
+            .execute(
+                "INSERT INTO matches VALUES (?1, ?2, 0, 'competitive', 'map', 'season', 1, ?3)",
+                params![match_id, started_at, details],
+            )
+            .unwrap();
+        database
+            .connection
+            .execute(
+                "INSERT INTO match_players VALUES (?1, ?2, 'Blue', 'agent', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 13, 5)",
+                params![match_id, PLAYER],
+            )
+            .unwrap();
+    }
+
+    #[test]
+    fn should_read_card_from_latest_match_when_player_has_several() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        insert_match(&database, "old", 1, "old-card");
+        insert_match(&database, "new", 2, "new-card");
+        let card = database.player_card(PLAYER).unwrap().unwrap();
+        assert_eq!(card.card_id, "new-card");
+        assert_eq!(card.account_level, 134);
+        assert_eq!(card.level_border_id.as_deref(), Some("border"));
+    }
+
+    #[test]
+    fn should_return_none_when_player_is_unknown() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        assert!(database.player_card(PLAYER).unwrap().is_none());
     }
 }
