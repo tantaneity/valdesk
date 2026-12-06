@@ -6,7 +6,8 @@ import "./App.css";
 import { Icon, PlayerCardArt } from "./components/ui";
 import type { IconName } from "./components/ui";
 import { RiotClientContext, useAsync, useRiotClient } from "./hooks";
-import { connectLiveClient } from "./riot/liveClient";
+import { connectLiveClient, signInWithRiot, signOutFromRiot } from "./riot/liveClient";
+import type { LiveConnection } from "./riot/liveClient";
 import { MockRiotClient } from "./riot/mockClient";
 import type { RiotClient } from "./riot/types";
 import { LiveView } from "./views/LiveView";
@@ -23,33 +24,76 @@ type RouteId = (typeof ROUTES)[number]["id"];
 
 interface Connection {
   client: RiotClient;
+  isWebLogin: boolean;
   demoReason: string | null;
 }
 
 const BROWSER_PREVIEW_REASON = "Browser preview";
+const SIGNED_OUT_REASON = "Signed out";
 
-async function connect(): Promise<Connection> {
-  if (!isTauri()) {
-    return { client: new MockRiotClient(), demoReason: BROWSER_PREVIEW_REASON };
-  }
+function demoConnection(reason: string): Connection {
+  return { client: new MockRiotClient(), isWebLogin: false, demoReason: reason };
+}
+
+async function openConnection(open: () => Promise<LiveConnection>): Promise<Connection> {
   try {
-    return { client: await connectLiveClient(), demoReason: null };
+    return { ...(await open()), demoReason: null };
   } catch (reason) {
-    return { client: new MockRiotClient(), demoReason: String(reason) };
+    return demoConnection(String(reason));
   }
 }
 
-function IdentityChip({ demoReason, onReconnect }: { demoReason: string | null; onReconnect: () => void }) {
+async function connect(): Promise<Connection> {
+  return isTauri() ? openConnection(connectLiveClient) : demoConnection(BROWSER_PREVIEW_REASON);
+}
+
+async function signOut(): Promise<Connection> {
+  await signOutFromRiot();
+  return demoConnection(SIGNED_OUT_REASON);
+}
+
+interface AccountPanelProps {
+  connection: Connection;
+  onConnectionChange: (connection: Connection) => void;
+}
+
+function AccountPanel({ connection, onConnectionChange }: AccountPanelProps) {
   const client = useRiotClient();
   const identity = useAsync(() => client.getIdentity(), [client]);
+  const [isBusy, setIsBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const runAction = async (action: () => Promise<Connection>) => {
+    setIsBusy(true);
+    try {
+      onConnectionChange(await action());
+      setActionError(null);
+    } catch (reason) {
+      setActionError(String(reason));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   return (
     <div className="identity-footer">
-      {demoReason && (
-        <button className="demo-banner" onClick={onReconnect} title={demoReason}>
+      {connection.demoReason && (
+        <div className="demo-banner">
           <strong>Demo data</strong>
-          <small>{demoReason}</small>
-        </button>
+          <small title={connection.demoReason}>{connection.demoReason}</small>
+          {isTauri() && (
+            <div className="demo-actions">
+              <button className="sign-in" disabled={isBusy} onClick={() => runAction(() => openConnection(signInWithRiot))}>
+                Sign in with Riot
+              </button>
+              <button className="text-button" disabled={isBusy} onClick={() => runAction(connect)}>
+                Retry
+              </button>
+            </div>
+          )}
+        </div>
       )}
+      {actionError && <p className="error-text">{actionError}</p>}
       {identity.data && (
         <div className="identity-chip">
           <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
@@ -60,6 +104,11 @@ function IdentityChip({ demoReason, onReconnect }: { demoReason: string | null; 
             </span>
             <small className="muted">Level {identity.data.accountLevel}</small>
           </div>
+          {connection.isWebLogin && (
+            <button className="text-button" disabled={isBusy} onClick={() => runAction(signOut)}>
+              Sign out
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -69,11 +118,10 @@ function IdentityChip({ demoReason, onReconnect }: { demoReason: string | null; 
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [routeId, setRouteId] = useState<RouteId>("live");
-  const [connectAttempt, setConnectAttempt] = useState(0);
 
   useEffect(() => {
     connect().then(setConnection);
-  }, [connectAttempt]);
+  }, []);
 
   const route = ROUTES.find((candidate) => candidate.id === routeId) ?? ROUTES[0];
   const ActiveView = route.view;
@@ -95,9 +143,7 @@ export default function App() {
               </button>
             ))}
           </nav>
-          {connection && (
-            <IdentityChip demoReason={connection.demoReason} onReconnect={() => setConnectAttempt((count) => count + 1)} />
-          )}
+          {connection && <AccountPanel connection={connection} onConnectionChange={setConnection} />}
         </aside>
         <main className="content">
           <header className="content-header">{route.label}</header>

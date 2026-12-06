@@ -19,6 +19,12 @@ interface SessionInfo {
   puuid: string;
   region: string;
   shard: string;
+  isWebLogin: boolean;
+}
+
+export interface LiveConnection {
+  client: RiotClient;
+  isWebLogin: boolean;
 }
 
 interface RawOffer {
@@ -204,7 +210,11 @@ class LiveRiotClient implements RiotClient {
   }
 }
 
-export async function connectLiveClient(): Promise<RiotClient> {
-  const session = await invoke<SessionInfo>("riot_connect");
-  return new LiveRiotClient(session.puuid);
+async function openSession(command: "riot_connect" | "riot_login"): Promise<LiveConnection> {
+  const session = await invoke<SessionInfo>(command);
+  return { client: new LiveRiotClient(session.puuid), isWebLogin: session.isWebLogin };
 }
+
+export const connectLiveClient = () => openSession("riot_connect");
+export const signInWithRiot = () => openSession("riot_login");
+export const signOutFromRiot = () => invoke<void>("riot_logout");
