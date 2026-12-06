@@ -1,7 +1,6 @@
-@import "@fontsource/instrument-serif/400.css";
-@import "@fontsource/instrument-serif/400-italic.css";
-@import "@fontsource/ibm-plex-mono/400.css";
-@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
 
 :root {
   --paper: #f1ebdf;
@@ -14,13 +13,13 @@
   --accent: #c2412d;
   --gain: #3d7a52;
   --drop: #b23a2a;
-  --serif: "Instrument Serif", Georgia, serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --font: "Inter", system-ui, sans-serif;
   --page-width: 1180px;
 
   color-scheme: light;
-  font-family: var(--mono);
-  font-size: 13px;
+  font-family: var(--font);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
   line-height: 1.45;
   color: var(--ink);
   background: var(--paper);
@@ -75,13 +74,12 @@ small {
 }
 
 .serif {
-  font-family: var(--serif);
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .label {
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -117,9 +115,9 @@ small {
 }
 
 .wordmark {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 30px;
+  font-weight: 600;
+  font-size: 24px;
+  letter-spacing: -0.02em;
   line-height: 1;
 }
 
@@ -135,7 +133,7 @@ nav {
 .nav-item {
   padding: 4px 0;
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   border-bottom: 1px solid transparent;
@@ -172,7 +170,7 @@ nav {
 .demo-flag {
   padding: 3px 8px;
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
   border: 1px solid var(--accent);
@@ -195,11 +193,10 @@ nav {
 }
 
 .page-title h1 {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-size: 72px;
-  line-height: 0.9;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  font-size: 44px;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 
 .columns {
@@ -236,7 +233,7 @@ nav {
 .card-header h2 {
   font-size: 11px;
   font-weight: 400;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
@@ -269,7 +266,7 @@ nav {
   gap: 8px;
   padding: 8px 16px;
   font-size: 11px;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   border: 1px solid var(--ink);
 }
@@ -344,8 +341,7 @@ nav {
 }
 
 .member-name > span {
-  font-family: var(--serif);
-  font-size: 22px;
+  font-size: 17px;
   line-height: 1.1;
 }
 
@@ -411,8 +407,7 @@ nav {
 }
 
 .mission-head > span:first-child {
-  font-family: var(--serif);
-  font-size: 20px;
+  font-size: 16px;
 }
 
 .progress {
@@ -439,9 +434,10 @@ nav {
 
 .rank-hero .rank-name {
   display: block;
-  font-family: var(--serif);
-  font-size: 64px;
-  line-height: 0.95;
+  font-size: 36px;
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .rank-hero .rank-meta {
@@ -450,7 +446,6 @@ nav {
 }
 
 .rank-name {
-  font-family: var(--serif);
 }
 
 .rr-track {
@@ -467,12 +462,13 @@ nav {
 }
 
 .statement {
-  font-family: var(--serif);
-  font-size: 30px;
+  font-size: 24px;
   line-height: 1.15;
 }
 
 .statement em {
+  font-style: normal;
+  font-weight: 600;
   color: var(--accent);
 }
 
@@ -491,8 +487,7 @@ nav {
 }
 
 .figures strong {
-  font-family: var(--serif);
-  font-size: 30px;
+  font-size: 24px;
   font-weight: 400;
   line-height: 1;
 }
@@ -507,7 +502,7 @@ nav {
 }
 
 .target-row .serif {
-  font-size: 22px;
+  font-size: 17px;
 }
 
 .target-games {
@@ -515,8 +510,7 @@ nav {
 }
 
 .target-games strong {
-  font-family: var(--serif);
-  font-size: 28px;
+  font-size: 17px;
   font-weight: 400;
 }
 
@@ -588,7 +582,7 @@ nav {
 }
 
 .advice .statement {
-  font-size: 26px;
+  font-size: 16px;
 }
 
 .form-strip {
@@ -631,8 +625,7 @@ nav {
 
 .match-info strong {
   display: block;
-  font-family: var(--serif);
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 400;
   line-height: 1.1;
 }
@@ -663,8 +656,7 @@ nav {
 }
 
 .summary-strip strong {
-  font-family: var(--serif);
-  font-size: 40px;
+  font-size: 24px;
   font-weight: 400;
   line-height: 1;
 }
@@ -678,7 +670,7 @@ nav {
   padding: 0 8px 10px 0;
   font-size: 10px;
   font-weight: 400;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-align: right;
   color: var(--muted);
@@ -698,8 +690,7 @@ nav {
 }
 
 .match-table .map-cell {
-  font-family: var(--serif);
-  font-size: 20px;
+  font-size: 16px;
 }
 
 .agent-cell {
@@ -782,8 +773,7 @@ nav {
 }
 
 .offer-info > span:first-child {
-  font-family: var(--serif);
-  font-size: 20px;
+  font-size: 16px;
   line-height: 1.1;
 }
 
@@ -860,7 +850,6 @@ nav {
 }
 
 .empty-note {
-  font-family: var(--serif);
-  font-size: 22px;
+  font-size: 17px;
   color: var(--muted);
 }
