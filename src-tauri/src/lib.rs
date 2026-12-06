@@ -2,6 +2,7 @@ mod analytics;
 mod db;
 mod match_details;
 mod riot;
+mod round_stats;
 mod sync;
 mod web_auth;
 
@@ -11,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use analytics::Insights;
 use db::{Database, MatchRow, PlayerCard};
 use riot::{RiotSession, Service, SessionInfo};
+use round_stats::{MatchRounds, RoundStats};
 use sync::SyncReport;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WindowEvent};
@@ -25,6 +27,7 @@ const POISONED_LOCK: &str = "session lock poisoned";
 const POISONED_DATABASE: &str = "database lock poisoned";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
 const PLAYER_MATCH_COUNT: usize = 10;
+const ROUND_STATS_MATCHES: i64 = 100;
 
 impl AppState {
     fn store(&self, session: Option<RiotSession>) -> Result<(), String> {
@@ -126,6 +129,36 @@ async fn get_scoreboard(database: State<'_, Mutex<Database>>, match_id: String) 
 }
 
 #[tauri::command]
+async fn get_round_stats(
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: Option<String>,
+) -> Result<RoundStats, String> {
+    let session = state.current()?;
+    let player = puuid.as_deref().unwrap_or(session.puuid());
+    let documents = database.lock().map_err(|_| POISONED_DATABASE)?.competitive_details_json(player, ROUND_STATS_MATCHES)?;
+    let facts = documents
+        .iter()
+        .map(|document| round_stats::round_facts(document, player))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(round_stats::aggregate(&facts))
+}
+
+#[tauri::command]
+async fn get_match_rounds(
+    database: State<'_, Mutex<Database>>,
+    match_id: String,
+    puuid: String,
+) -> Result<MatchRounds, String> {
+    let document = database
+        .lock()
+        .map_err(|_| POISONED_DATABASE)?
+        .match_details_json(&match_id)?
+        .ok_or_else(|| format!("Match {match_id} is not saved yet"))?;
+    round_stats::match_rounds(&document, &puuid)
+}
+
+#[tauri::command]
 async fn get_insights(state: State<'_, AppState>, database: State<'_, Mutex<Database>>) -> Result<Insights, String> {
     let session = state.current()?;
     let games = database.lock().map_err(|_| POISONED_DATABASE)?.ranked_games(session.puuid())?;
@@ -160,7 +193,9 @@ pub fn run() {
             list_matches,
             get_scoreboard,
             get_player_card,
-            get_insights
+            get_insights,
+            get_round_stats,
+            get_match_rounds
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -299,6 +299,27 @@ impl Database {
         self.query_match_rows("WHERE p.match_id = ?1 ORDER BY p.team_id, p.score DESC", params![match_id])
     }
 
+    pub fn match_details_json(&self, match_id: &str) -> Result<Option<String>, String> {
+        self.connection
+            .query_row("SELECT details_json FROM matches WHERE match_id = ?1", params![match_id], |row| row.get(0))
+            .optional()
+            .map_err(sql_error)
+    }
+
+    pub fn competitive_details_json(&self, puuid: &str, limit: i64) -> Result<Vec<String>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT m.details_json FROM matches m JOIN match_players p ON p.match_id = m.match_id
+                 WHERE p.puuid = ?1 AND m.queue_id = ?2 ORDER BY m.started_at DESC LIMIT ?3",
+            )
+            .map_err(sql_error)?;
+        let rows = statement
+            .query_map(params![puuid, COMPETITIVE_QUEUE, limit], |row| row.get(0))
+            .map_err(sql_error)?;
+        rows.collect::<Result<Vec<String>, _>>().map_err(sql_error)
+    }
+
     pub fn player_card(&self, puuid: &str) -> Result<Option<PlayerCard>, String> {
         self.connection
             .query_row(
