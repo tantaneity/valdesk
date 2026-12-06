@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import "./App.css";
 import { PlayerCardArt } from "./components/ui";
+import { UpdateNotice } from "./components/UpdateNotice";
 import {
   NavigatorContext,
   RiotClientContext,
@@ -149,6 +150,7 @@ function StatusBar() {
   return (
     <footer className="statusbar">
       <span>{message}</span>
+      <UpdateNotice />
       {sync.isSyncing && (
         <div className="sync-track">
           <span style={{ width: `${percent}%` }} />

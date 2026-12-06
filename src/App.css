@@ -790,6 +790,13 @@ nav {
   border-top: 1px solid var(--rule);
 }
 
+.update-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+}
+
 .statusbar .sync-track {
   flex: 1;
   max-width: 280px;

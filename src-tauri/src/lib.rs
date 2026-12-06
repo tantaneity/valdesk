@@ -184,6 +184,8 @@ async fn get_insights(state: State<'_, AppState>, database: State<'_, Mutex<Data
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(AppState::default())
         .setup(|app| {
             let path = app.path().app_data_dir()?.join(DATABASE_FILE);
