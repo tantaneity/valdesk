@@ -931,13 +931,23 @@ nav {
 }
 
 .scoreboard th:nth-child(1) {
-  width: 24%;
+  width: 32%;
 }
 
 .scoreboard th:nth-child(2) {
-  width: 22%;
+  width: 18%;
+}
+
+.scoreboard .agent-cell {
+  min-width: 0;
 }
 
 .match-row.clickable:hover {
   background: var(--paper-sunk);
+}
+
+.player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

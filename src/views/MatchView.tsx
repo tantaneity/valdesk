@@ -3,11 +3,12 @@ import { formatMatchDate, formatQueue } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent } from "../riot/content";
-import type { MatchRow } from "../riot/types";
+import type { MatchRow, PlayerName } from "../riot/types";
 import { StatCells } from "./MatchesView";
 
 interface TeamTableProps {
   players: MatchRow[];
+  names: Map<string, PlayerName>;
   agentsById: Map<string, Agent>;
   focusPuuid: string;
   ownPuuid: string;
@@ -18,7 +19,7 @@ function teamLabel(players: MatchRow[], focusPuuid: string, ownPuuid: string): s
   return focusPuuid === ownPuuid ? "Your team" : "Their team";
 }
 
-function TeamTable({ players, agentsById, focusPuuid, ownPuuid }: TeamTableProps) {
+function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid }: TeamTableProps) {
   const navigator = useNavigator();
   const [first] = players;
   return (
@@ -32,7 +33,7 @@ function TeamTable({ players, agentsById, focusPuuid, ownPuuid }: TeamTableProps
       <table className="match-table scoreboard">
         <thead>
           <tr>
-            <th>Agent</th>
+            <th>Player</th>
             <th>Rank</th>
             <th>K / D / A</th>
             <th>ACS</th>
@@ -44,6 +45,7 @@ function TeamTable({ players, agentsById, focusPuuid, ownPuuid }: TeamTableProps
         <tbody>
           {players.map((player) => {
             const agent = agentsById.get(player.agentId);
+            const name = names.get(player.puuid);
             return (
               <tr
                 key={player.puuid}
@@ -52,8 +54,11 @@ function TeamTable({ players, agentsById, focusPuuid, ownPuuid }: TeamTableProps
               >
                 <td>
                   <span className="agent-cell">
-                    {agent && <img src={agent.displayIconSmall} alt="" />}
-                    {agent?.displayName ?? "Unknown"}
+                    {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+                    <span className="player-name">
+                      {name?.gameName || agent?.displayName || "Unknown"}
+                      {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
+                    </span>
                     {player.puuid === ownPuuid && <span className="you-tag">you</span>}
                   </span>
                 </td>
@@ -87,14 +92,19 @@ function splitTeams(players: MatchRow[], focusPuuid: string): MatchRow[][] {
 
 export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid: string }) {
   const client = useRiotClient();
-  const scoreboard = useAsync(
-    () => Promise.all([client.getScoreboard(matchId), fetchMapsByUrl(), fetchAgentsById()]),
-    [client, matchId],
-  );
+  const scoreboard = useAsync(async () => {
+    const [players, mapsByUrl, agentsById] = await Promise.all([
+      client.getScoreboard(matchId),
+      fetchMapsByUrl(),
+      fetchAgentsById(),
+    ]);
+    const names = players.length > 0 ? await client.getNames(players.map((player) => player.puuid)) : new Map();
+    return [players, mapsByUrl, agentsById, names] as const;
+  }, [client, matchId]);
 
   return (
     <AsyncContent state={scoreboard} skeletonRows={10}>
-      {([players, mapsByUrl, agentsById]) => {
+      {([players, mapsByUrl, agentsById, names]) => {
         if (players.length === 0) return <p className="empty-note">This match is not in the database yet.</p>;
         const [first] = players;
         return (
@@ -109,6 +119,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
               <TeamTable
                 key={team[0].teamId}
                 players={team}
+                names={names}
                 agentsById={agentsById}
                 focusPuuid={focusPuuid}
                 ownPuuid={client.puuid}

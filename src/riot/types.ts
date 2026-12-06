@@ -35,6 +35,11 @@ export interface RankedUpdate {
   rankedRatingEarned: number;
 }
 
+export interface PlayerName {
+  gameName: string;
+  tagLine: string;
+}
+
 export interface SeasonResult {
   seasonId: string;
   games: number;
@@ -165,6 +170,7 @@ export interface RiotClient {
   syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport>;
   getMatches(limit: number, puuid?: string): Promise<MatchRow[]>;
   getScoreboard(matchId: string): Promise<MatchRow[]>;
+  getNames(puuids: string[]): Promise<Map<string, PlayerName>>;
   syncPlayer(puuid: string): Promise<SyncReport>;
   getInsights(): Promise<Insights>;
 }

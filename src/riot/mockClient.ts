@@ -8,6 +8,7 @@ import type {
   PartyMember,
   PlayerIdentity,
   RankedUpdate,
+  PlayerName,
   RiotClient,
   SeasonResult,
   Storefront,
@@ -78,6 +79,7 @@ const DEMO_INSIGHTS: Insights = {
 };
 
 const DEMO_LOBBY_SIZE = 10;
+const DEMO_TAG = "DEMO";
 const DEMO_TEAMS = ["Blue", "Red"] as const;
 const ACT_SEASON_TYPE = "EAresSeasonType::Act";
 const DEMO_SEASONS = [
@@ -281,6 +283,12 @@ export class MockRiotClient implements RiotClient {
         rrEarned: index === 0 ? match.rrEarned : null,
       };
     }).sort((left, right) => left.teamId.localeCompare(right.teamId) || right.score - left.score);
+  }
+
+  async getNames(puuids: string[]): Promise<Map<string, PlayerName>> {
+    return new Map(
+      puuids.map((puuid, index) => [puuid, { gameName: `Demo Player ${index + 1}`, tagLine: DEMO_TAG }]),
+    );
   }
 
   async syncPlayer(): Promise<SyncReport> {

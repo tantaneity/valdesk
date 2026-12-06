@@ -8,6 +8,7 @@ import type {
   MissionProgress,
   Party,
   PlayerIdentity,
+  PlayerName,
   RankedUpdate,
   RiotClient,
   SeasonResult,
@@ -262,6 +263,13 @@ class LiveRiotClient implements RiotClient {
 
   getScoreboard(matchId: string): Promise<MatchRow[]> {
     return invoke<MatchRow[]>("get_scoreboard", { matchId });
+  }
+
+  async getNames(puuids: string[]): Promise<Map<string, PlayerName>> {
+    const names = await this.fetchNames(puuids);
+    return new Map(
+      [...names].map(([puuid, name]) => [puuid, { gameName: name.GameName, tagLine: name.TagLine }]),
+    );
   }
 
   syncPlayer(puuid: string): Promise<SyncReport> {
