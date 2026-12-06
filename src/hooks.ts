@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from "react";
+import type { Context } from "react";
 
 import type { RiotClient, SyncProgress, SyncReport } from "./riot/types";
 
@@ -40,15 +41,17 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
   return { data, error, isLoading, reload: () => setReloadCount((count) => count + 1) };
 }
 
+function useRequiredContext<T>(context: Context<T | null>, name: string): T {
+  const value = useContext(context);
+  if (!value) {
+    throw new Error(`${name} must be provided above this component`);
+  }
+  return value;
+}
+
 export const RiotClientContext = createContext<RiotClient | null>(null);
 
-export function useRiotClient(): RiotClient {
-  const client = useContext(RiotClientContext);
-  if (!client) {
-    throw new Error("useRiotClient must be used inside RiotClientContext");
-  }
-  return client;
-}
+export const useRiotClient = () => useRequiredContext(RiotClientContext, "RiotClientContext");
 
 export interface SyncState {
   isSyncing: boolean;
@@ -99,10 +102,15 @@ export function useMatchSync(client: RiotClient | null): SyncState {
 
 export const SyncContext = createContext<SyncState | null>(null);
 
-export function useSync(): SyncState {
-  const sync = useContext(SyncContext);
-  if (!sync) {
-    throw new Error("useSync must be used inside SyncContext");
-  }
-  return sync;
+export const useSync = () => useRequiredContext(SyncContext, "SyncContext");
+
+export type Detail = { kind: "match"; matchId: string; focusPuuid: string } | { kind: "player"; puuid: string };
+
+export interface Navigator {
+  open: (detail: Detail) => void;
+  back: () => void;
 }
+
+export const NavigatorContext = createContext<Navigator | null>(null);
+
+export const useNavigator = () => useRequiredContext(NavigatorContext, "NavigatorContext");

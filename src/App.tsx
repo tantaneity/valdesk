@@ -4,13 +4,24 @@ import type { ReactNode } from "react";
 
 import "./App.css";
 import { PlayerCardArt } from "./components/ui";
-import { RiotClientContext, SyncContext, useAsync, useMatchSync, useRiotClient, useSync } from "./hooks";
+import {
+  NavigatorContext,
+  RiotClientContext,
+  SyncContext,
+  useAsync,
+  useMatchSync,
+  useRiotClient,
+  useSync,
+} from "./hooks";
+import type { Detail } from "./hooks";
 import { connectLiveClient, signInWithRiot, signOutFromRiot } from "./riot/liveClient";
 import type { LiveConnection } from "./riot/liveClient";
 import { MockRiotClient } from "./riot/mockClient";
 import type { RiotClient } from "./riot/types";
 import { LiveView } from "./views/LiveView";
 import { MatchesView } from "./views/MatchesView";
+import { MatchView } from "./views/MatchView";
+import { PlayerView } from "./views/PlayerView";
 import { ProfileView } from "./views/ProfileView";
 import { StoreView } from "./views/StoreView";
 
@@ -32,6 +43,15 @@ interface Connection {
 const BROWSER_PREVIEW_REASON = "Browser preview";
 const SIGNED_OUT_REASON = "Signed out";
 const ROUTE_NUMBER_WIDTH = 2;
+const DETAIL_TITLES: Record<Detail["kind"], string> = { match: "Match", player: "Player" };
+
+function DetailView({ detail }: { detail: Detail }) {
+  return detail.kind === "match" ? (
+    <MatchView matchId={detail.matchId} focusPuuid={detail.focusPuuid} />
+  ) : (
+    <PlayerView puuid={detail.puuid} />
+  );
+}
 
 function demoConnection(reason: string): Connection {
   return { client: new MockRiotClient(), isWebLogin: false, demoReason: reason };
@@ -142,6 +162,14 @@ function StatusBar() {
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [routeId, setRouteId] = useState<RouteId>("live");
+  const [details, setDetails] = useState<Detail[]>([]);
+  const navigator = {
+    open: (detail: Detail) => {
+      setDetails((stack) => [...stack, detail]);
+      window.scrollTo(0, 0);
+    },
+    back: () => setDetails((stack) => stack.slice(0, -1)),
+  };
   const sync = useMatchSync(connection?.client ?? null);
 
   useEffect(() => {
@@ -156,10 +184,12 @@ export default function App() {
 
   const route = ROUTES.find((candidate) => candidate.id === routeId) ?? ROUTES[0];
   const ActiveView = route.view;
+  const detail = details[details.length - 1] as Detail | undefined;
 
   return (
     <RiotClientContext.Provider value={connection?.client ?? null}>
       <SyncContext.Provider value={sync}>
+        <NavigatorContext.Provider value={navigator}>
         <div className="app">
           <header className="masthead">
             <div className="wordmark">
@@ -170,7 +200,10 @@ export default function App() {
                 <button
                   key={candidate.id}
                   className={candidate.id === routeId ? "nav-item active" : "nav-item"}
-                  onClick={() => setRouteId(candidate.id)}
+                  onClick={() => {
+                    setRouteId(candidate.id);
+                    setDetails([]);
+                  }}
                 >
                   <b>{String(index + 1).padStart(ROUTE_NUMBER_WIDTH, "0")}</b>
                   {candidate.label}
@@ -181,12 +214,18 @@ export default function App() {
           </header>
           <main className="page">
             <div className="page-title">
-              <h1>{route.label}</h1>
+              <h1>{detail ? DETAIL_TITLES[detail.kind] : route.label}</h1>
+              {detail && (
+                <button className="text-button" onClick={navigator.back}>
+                  ← Back
+                </button>
+              )}
             </div>
-            {connection && <ActiveView />}
+            {connection && (detail ? <DetailView key={details.length} detail={detail} /> : <ActiveView />)}
           </main>
           {connection && <StatusBar />}
         </div>
+        </NavigatorContext.Provider>
       </SyncContext.Provider>
     </RiotClientContext.Provider>
   );

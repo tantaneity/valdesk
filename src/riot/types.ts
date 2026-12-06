@@ -69,6 +69,8 @@ export interface MissionProgress {
 
 export interface MatchRow {
   matchId: string;
+  puuid: string;
+  teamId: string;
   startedAt: number;
   lengthMs: number;
   queueId: string;
@@ -151,15 +153,18 @@ export interface Insights {
 
 export interface RiotClient {
   readonly isDemo: boolean;
+  readonly puuid: string;
   getIdentity(): Promise<PlayerIdentity>;
   getWallet(): Promise<Wallet>;
   getStorefront(): Promise<Storefront>;
-  getRankedHistory(): Promise<RankedUpdate[]>;
-  getSeasons(): Promise<SeasonResult[]>;
+  getRankedHistory(puuid?: string): Promise<RankedUpdate[]>;
+  getSeasons(puuid?: string): Promise<SeasonResult[]>;
   getParty(): Promise<Party>;
   setQueueing(partyId: string, shouldQueue: boolean): Promise<void>;
   getMissions(): Promise<MissionProgress[]>;
   syncMatches(onProgress: (progress: SyncProgress) => void): Promise<SyncReport>;
-  getMatches(limit: number): Promise<MatchRow[]>;
+  getMatches(limit: number, puuid?: string): Promise<MatchRow[]>;
+  getScoreboard(matchId: string): Promise<MatchRow[]>;
+  syncPlayer(puuid: string): Promise<SyncReport>;
   getInsights(): Promise<Insights>;
 }

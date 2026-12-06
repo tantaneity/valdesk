@@ -886,3 +886,52 @@ nav {
 .match-table.breakdown td:nth-child(n + 2) {
   text-align: right;
 }
+
+.match-table tr.clickable {
+  cursor: pointer;
+}
+
+.match-table tr.clickable:hover td {
+  background: var(--paper-sunk);
+}
+
+.match-table tr.is-focus td {
+  font-weight: 600;
+}
+
+.scoreboard .rank-badge-small {
+  width: 22px;
+  height: 22px;
+  border: 0;
+}
+
+.you-tag {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.match-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+
+.match-heading strong {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.scoreboard {
+  table-layout: fixed;
+}
+
+.scoreboard th:nth-child(1) {
+  width: 24%;
+}
+
+.scoreboard th:nth-child(2) {
+  width: 22%;
+}

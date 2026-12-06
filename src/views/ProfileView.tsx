@@ -6,7 +6,6 @@ import type { Season } from "../riot/content";
 import type {
   Insights,
   MmrEstimate,
-  PlayerIdentity,
   RankTarget,
   RankedUpdate,
   SeasonResult,
@@ -23,10 +22,17 @@ const MMR_STATEMENTS: Record<MmrEstimate["verdict"], [string, string, string]> =
   below: ["Your hidden MMR sits ", "below", " your rank. Wins pay less than losses cost."],
 };
 
-function RankHero({ identity, latest }: { identity: PlayerIdentity; latest: RankedUpdate | undefined }) {
-  const title = useAsync(() => fetchPlayerTitle(identity.playerTitleId), [identity.playerTitleId]);
+interface RankHeroProps {
+  latest: RankedUpdate | undefined;
+  meta: string | null;
+  titleId: string | null;
+}
+
+export function RankHero({ latest, meta, titleId }: RankHeroProps) {
+  const title = useAsync(async () => (titleId ? fetchPlayerTitle(titleId) : null), [titleId]);
   const tier = latest?.tierAfter ?? 0;
   const rankedRating = latest?.rankedRatingAfter ?? 0;
+  const status = latest ? `${rankedRating} RR` : "No recent ranked games";
   return (
     <section className="card">
       <header className="card-header">
@@ -37,9 +43,7 @@ function RankHero({ identity, latest }: { identity: PlayerIdentity; latest: Rank
         <RankBadge tier={tier} size="large" />
         <div>
           <RankName tier={tier} />
-          <div className="rank-meta">
-            {latest ? `${rankedRating} RR` : "No ranked games yet"} · Level {identity.accountLevel}
-          </div>
+          <div className="rank-meta">{meta ? `${status} · ${meta}` : status}</div>
           <div className="rr-track">
             <span style={{ width: `${Math.min(rankedRating, RR_PER_TIER)}%` }} />
           </div>
@@ -216,15 +220,15 @@ function seasonName(season: Season | undefined, seasonsById: Map<string, Season>
   return episode ? `${episode.displayName} · ${act}` : act;
 }
 
-function SeasonsCard() {
+export function SeasonsCard({ puuid }: { puuid: string }) {
   const client = useRiotClient();
   const seasons = useAsync(async () => {
-    const [results, seasonsById] = await Promise.all([client.getSeasons(), fetchSeasonsById()]);
+    const [results, seasonsById] = await Promise.all([client.getSeasons(puuid), fetchSeasonsById()]);
     const startOf = (result: SeasonResult) => Date.parse(seasonsById.get(result.seasonId)?.startTime ?? "") || 0;
     return [...results]
       .sort((left, right) => startOf(right) - startOf(left))
       .map((result) => ({ ...result, name: seasonName(seasonsById.get(result.seasonId), seasonsById) }));
-  }, [client]);
+  }, [client, puuid]);
 
   return (
     <Card title="Seasons">
@@ -272,7 +276,7 @@ export function ProfileView() {
       {([identity, history, mapsByUrl]) => (
         <div className="columns columns-wide-left">
           <div className="column">
-            <RankHero identity={identity} latest={history[0]} />
+            <RankHero latest={history[0]} meta={`Level ${identity.accountLevel}`} titleId={identity.playerTitleId} />
             <AsyncContent state={insights}>{(data) => <InsightCards insights={data} />}</AsyncContent>
           </div>
           <div className="column">
@@ -296,7 +300,7 @@ export function ProfileView() {
                 })}
               </div>
             </Card>
-            <SeasonsCard />
+            <SeasonsCard puuid={client.puuid} />
           </div>
         </div>
       )}

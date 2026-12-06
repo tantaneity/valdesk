@@ -125,7 +125,7 @@ function sumObjectives(objectives: Record<string, number> | null): number {
 
 class LiveRiotClient implements RiotClient {
   readonly isDemo = false;
-  private readonly puuid: string;
+  readonly puuid: string;
 
   constructor(puuid: string) {
     this.puuid = puuid;
@@ -175,12 +175,12 @@ class LiveRiotClient implements RiotClient {
     };
   }
 
-  async getRankedHistory(): Promise<RankedUpdate[]> {
+  async getRankedHistory(puuid = this.puuid): Promise<RankedUpdate[]> {
     const query = `startIndex=0&endIndex=${RANKED_HISTORY_SIZE}&queue=${COMPETITIVE_QUEUE}`;
     const { Matches } = await request<RawCompetitiveUpdates>(
       "pd",
       "GET",
-      `/mmr/v1/players/${this.puuid}/competitiveupdates?${query}`,
+      `/mmr/v1/players/${puuid}/competitiveupdates?${query}`,
     );
     return Matches.map((match) => ({
       matchId: match.MatchID,
@@ -192,8 +192,8 @@ class LiveRiotClient implements RiotClient {
     }));
   }
 
-  async getSeasons(): Promise<SeasonResult[]> {
-    const raw = await request<RawPlayerMmr>("pd", "GET", `/mmr/v1/players/${this.puuid}`);
+  async getSeasons(puuid = this.puuid): Promise<SeasonResult[]> {
+    const raw = await request<RawPlayerMmr>("pd", "GET", `/mmr/v1/players/${puuid}`);
     const seasons = raw.QueueSkills?.[COMPETITIVE_QUEUE]?.SeasonalInfoBySeasonID ?? {};
     return Object.values(seasons)
       .filter((season) => season.NumberOfGames > 0)
@@ -256,8 +256,16 @@ class LiveRiotClient implements RiotClient {
     }
   }
 
-  getMatches(limit: number): Promise<MatchRow[]> {
-    return invoke<MatchRow[]>("list_matches", { limit });
+  getMatches(limit: number, puuid?: string): Promise<MatchRow[]> {
+    return invoke<MatchRow[]>("list_matches", { limit, puuid: puuid ?? null });
+  }
+
+  getScoreboard(matchId: string): Promise<MatchRow[]> {
+    return invoke<MatchRow[]>("get_scoreboard", { matchId });
+  }
+
+  syncPlayer(puuid: string): Promise<SyncReport> {
+    return invoke<SyncReport>("sync_player_matches", { puuid });
   }
 
   getInsights(): Promise<Insights> {

@@ -1,18 +1,21 @@
 import { AsyncContent } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
-import { useAsync, useRiotClient, useSync } from "../hooks";
+import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
 import type { MatchRow } from "../riot/types";
 
 const MATCH_LIMIT = 200;
 const SINGLE_ROUND = 1;
-const NOT_APPLICABLE = "·";
+export const NOT_APPLICABLE = "·";
 
-const perRound = (total: number, match: MatchRow) => (match.roundsPlayed > 0 ? total / match.roundsPlayed : 0);
+export const isRoundBased = (match: MatchRow) => match.roundsPlayed > SINGLE_ROUND;
+export const hasDamageData = (match: MatchRow) => isRoundBased(match) && match.damage > 0;
 
-function shotShare(headshots: number, bodyshots: number, legshots: number): number {
+export const perRound = (total: number, match: MatchRow) => (match.roundsPlayed > 0 ? total / match.roundsPlayed : 0);
+
+export function shotShare(headshots: number, bodyshots: number, legshots: number): number {
   const shots = headshots + bodyshots + legshots;
   return shots > 0 ? headshots / shots : 0;
 }
@@ -108,17 +111,30 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
   );
 }
 
+export function StatCells({ match }: { match: MatchRow }) {
+  const roundBased = isRoundBased(match);
+  const withDamage = hasDamageData(match);
+  return (
+    <>
+      <td>{roundBased ? formatDecimal(perRound(match.score, match), 0) : NOT_APPLICABLE}</td>
+      <td>{withDamage ? formatDecimal(perRound(match.damage, match), 0) : NOT_APPLICABLE}</td>
+      <td>{withDamage ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
+      <td>{roundBased ? `${match.firstKills} / ${match.firstDeaths}` : NOT_APPLICABLE}</td>
+    </>
+  );
+}
+
 interface MatchLineProps {
   match: MatchRow;
   map: GameMap | undefined;
   agent: Agent | undefined;
+  onOpen: () => void;
 }
 
-function MatchLine({ match, map, agent }: MatchLineProps) {
-  const isRoundBased = match.roundsPlayed > SINGLE_ROUND;
-  const hasDamageData = isRoundBased && match.damage > 0;
+function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
+  const roundBased = isRoundBased(match);
   return (
-    <tr>
+    <tr className="clickable" onClick={onOpen}>
       <td>
         {formatMatchDate(match.startedAt)}
         <div className="muted">{formatQueue(match.queueId)}</div>
@@ -132,15 +148,12 @@ function MatchLine({ match, map, agent }: MatchLineProps) {
       </td>
       <td>
         <span className={match.won ? "result-mark win" : "result-mark"} />
-        {isRoundBased ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost"}
+        {roundBased ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost"}
       </td>
       <td>
         {match.kills} / {match.deaths} / {match.assists}
       </td>
-      <td>{isRoundBased ? formatDecimal(perRound(match.score, match), 0) : NOT_APPLICABLE}</td>
-      <td>{hasDamageData ? formatDecimal(perRound(match.damage, match), 0) : NOT_APPLICABLE}</td>
-      <td>{hasDamageData ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
-      <td>{isRoundBased ? `${match.firstKills} / ${match.firstDeaths}` : NOT_APPLICABLE}</td>
+      <StatCells match={match} />
       <td className={match.rrEarned === null ? "muted" : match.rrEarned >= 0 ? "gain" : "drop"}>
         {match.rrEarned === null ? NOT_APPLICABLE : formatSigned(match.rrEarned)}
       </td>
@@ -179,21 +192,20 @@ function RankedOverview({ matches, mapsByUrl, agentsById }: RankedOverviewProps)
   );
 }
 
-export function MatchesView() {
+export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: string }) {
   const client = useRiotClient();
-  const { dataVersion, isSyncing } = useSync();
+  const navigator = useNavigator();
+  const { dataVersion } = useSync();
   const matches = useAsync(
-    () => Promise.all([client.getMatches(MATCH_LIMIT), fetchMapsByUrl(), fetchAgentsById()]),
-    [client, dataVersion],
+    () => Promise.all([client.getMatches(MATCH_LIMIT, puuid), fetchMapsByUrl(), fetchAgentsById()]),
+    [client, puuid, dataVersion],
   );
 
   return (
     <AsyncContent state={matches} skeletonRows={6}>
       {([rows, mapsByUrl, agentsById]) =>
         rows.length === 0 ? (
-          <p className="empty-note">
-            {isSyncing ? "Pulling your match history…" : "No matches saved yet. Sync pulls your last hundred."}
-          </p>
+          <p className="empty-note">{emptyNote}</p>
         ) : (
           <>
             <RankedOverview
@@ -223,6 +235,7 @@ export function MatchesView() {
                     match={match}
                     map={mapsByUrl.get(match.mapId)}
                     agent={agentsById.get(match.agentId)}
+                    onOpen={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: puuid })}
                   />
                 ))}
               </tbody>
@@ -231,5 +244,16 @@ export function MatchesView() {
         )
       }
     </AsyncContent>
+  );
+}
+
+export function MatchesView() {
+  const client = useRiotClient();
+  const { isSyncing } = useSync();
+  return (
+    <MatchHistory
+      puuid={client.puuid}
+      emptyNote={isSyncing ? "Pulling your match history…" : "No matches saved yet. Sync pulls your last hundred."}
+    />
   );
 }
