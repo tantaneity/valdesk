@@ -2,6 +2,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use tauri::AppHandle;
+
+use crate::web_auth::{self, AuthTokens, WebLogin};
 
 const LOCAL_HOST: &str = "https://127.0.0.1";
 const LOCAL_USER: &str = "riot";
@@ -32,6 +35,7 @@ pub struct SessionInfo {
     pub puuid: String,
     pub region: String,
     pub shard: String,
+    pub is_web_login: bool,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -94,10 +98,10 @@ fn read_text(path: &Path, missing_hint: &str) -> Result<String, String> {
 fn local_app_data() -> Result<PathBuf, String> {
     std::env::var("LOCALAPPDATA")
         .map(PathBuf::from)
-        .map_err(|_| "LOCALAPPDATA is not set: the Riot Client runs only on Windows".to_string())
+        .map_err(|_| "Riot Client not found on this machine".to_string())
 }
 
-async fn read_json<T: for<'de> Deserialize<'de>>(response: reqwest::Response) -> Result<T, String> {
+pub async fn read_json<T: for<'de> Deserialize<'de>>(response: reqwest::Response) -> Result<T, String> {
     let status = response.status();
     let text = response.text().await.map_err(|error| error.to_string())?;
     if !status.is_success() {
@@ -107,16 +111,25 @@ async fn read_json<T: for<'de> Deserialize<'de>>(response: reqwest::Response) ->
     serde_json::from_str(body).map_err(|error| format!("bad JSON ({error}): {text}"))
 }
 
-pub struct RiotSession {
-    lockfile: Lockfile,
-    deployment: Deployment,
-    client_version: String,
-    local_http: reqwest::Client,
-    remote_http: reqwest::Client,
+async fn fetch_client_version(http: &reqwest::Client) -> Result<String, String> {
+    let response = http.get(VERSION_URL).send().await.map_err(|error| error.to_string())?;
+    let version: VersionResponse = read_json(response).await?;
+    Ok(version.data.riot_client_version)
 }
 
-impl RiotSession {
-    pub async fn connect() -> Result<(Self, SessionInfo), String> {
+#[derive(Clone)]
+pub struct Tokens {
+    pub access_token: String,
+    pub entitlements_token: String,
+}
+
+struct LocalClient {
+    lockfile: Lockfile,
+    http: reqwest::Client,
+}
+
+impl LocalClient {
+    fn discover() -> Result<(Self, Deployment), String> {
         let app_data = local_app_data()?;
         let lockfile = parse_lockfile(&read_text(
             &app_data.join(LOCKFILE_PATH),
@@ -127,43 +140,80 @@ impl RiotSession {
             "VALORANT log not found, launch the game once",
         )?)
         .ok_or("region not found in ShooterGame.log, launch VALORANT")?;
-
-        let local_http = reqwest::Client::builder()
+        let http = reqwest::Client::builder()
             .danger_accept_invalid_certs(true)
             .build()
             .map_err(|error| error.to_string())?;
-        let remote_http = reqwest::Client::new();
-        let version: VersionResponse = read_json(
-            remote_http.get(VERSION_URL).send().await.map_err(|error| error.to_string())?,
-        )
-        .await?;
-
-        let session = Self {
-            lockfile,
-            deployment,
-            client_version: version.data.riot_client_version,
-            local_http,
-            remote_http,
-        };
-        let tokens = session.fetch_tokens().await?;
-        let info = SessionInfo {
-            puuid: tokens.subject,
-            region: session.deployment.region.clone(),
-            shard: session.deployment.shard.clone(),
-        };
-        Ok((session, info))
+        Ok((Self { lockfile, http }, deployment))
     }
 
     async fn fetch_tokens(&self) -> Result<LocalTokens, String> {
         let url = format!("{LOCAL_HOST}:{}/entitlements/v1/token", self.lockfile.port);
         let response = self
-            .local_http
+            .http
             .get(url)
             .basic_auth(LOCAL_USER, Some(&self.lockfile.password))
             .send()
             .await
             .map_err(|error| format!("Riot Client did not answer: {error}"))?;
         read_json(response).await
+    }
+}
+
+enum TokenSource {
+    Local(LocalClient),
+    Web(WebLogin),
+}
+
+pub struct RiotSession {
+    source: TokenSource,
+    deployment: Deployment,
+    client_version: String,
+    http: reqwest::Client,
+}
+
+impl RiotSession {
+    pub async fn connect_local() -> Result<(Self, SessionInfo), String> {
+        let (local, deployment) = LocalClient::discover()?;
+        let puuid = local.fetch_tokens().await?.subject;
+        let http = reqwest::Client::new();
+        let client_version = fetch_client_version(&http).await?;
+        let session = Self { source: TokenSource::Local(local), deployment, client_version, http };
+        let info = session.info(puuid);
+        Ok((session, info))
+    }
+
+    pub async fn connect_web(app: AppHandle, auth: AuthTokens) -> Result<(Self, SessionInfo), String> {
+        let http = reqwest::Client::new();
+        let puuid = web_auth::fetch_puuid(&http, &auth.access_token).await?;
+        let deployment = web_auth::fetch_deployment(&http, &auth).await?;
+        let client_version = fetch_client_version(&http).await?;
+        let web_login = WebLogin::new(app, http.clone(), &auth).await?;
+        let session = Self { source: TokenSource::Web(web_login), deployment, client_version, http };
+        let info = session.info(puuid);
+        Ok((session, info))
+    }
+
+    fn info(&self, puuid: String) -> SessionInfo {
+        SessionInfo {
+            puuid,
+            region: self.deployment.region.clone(),
+            shard: self.deployment.shard.clone(),
+            is_web_login: matches!(self.source, TokenSource::Web(_)),
+        }
+    }
+
+    async fn tokens(&self) -> Result<Tokens, String> {
+        match &self.source {
+            TokenSource::Local(local) => {
+                let local_tokens = local.fetch_tokens().await?;
+                Ok(Tokens {
+                    access_token: local_tokens.access_token,
+                    entitlements_token: local_tokens.token,
+                })
+            }
+            TokenSource::Web(web_login) => web_login.tokens().await,
+        }
     }
 
     fn base_url(&self, service: Service) -> String {
@@ -182,13 +232,13 @@ impl RiotSession {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value, String> {
-        let tokens = self.fetch_tokens().await?;
+        let tokens = self.tokens().await?;
         let method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
         let mut request = self
-            .remote_http
+            .http
             .request(method, format!("{}{path}", self.base_url(service)))
             .bearer_auth(&tokens.access_token)
-            .header("X-Riot-Entitlements-JWT", &tokens.token)
+            .header("X-Riot-Entitlements-JWT", &tokens.entitlements_token)
             .header("X-Riot-ClientPlatform", CLIENT_PLATFORM)
             .header("X-Riot-ClientVersion", &self.client_version);
         if let Some(body) = body {
