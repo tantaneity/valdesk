@@ -56,7 +56,10 @@ struct RoundOutcome {
 #[serde(rename_all = "camelCase")]
 struct PlayerEconomy {
     subject: String,
+    #[serde(default)]
     loadout_value: i64,
+    #[serde(default)]
+    remaining: i64,
 }
 
 #[derive(Deserialize)]
@@ -106,6 +109,13 @@ pub enum Opening {
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct TeamEconomy {
+    pub loadout: i64,
+    pub bank: i64,
+}
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct RoundFacts {
     pub number: i64,
     pub side: Option<Side>,
@@ -120,6 +130,8 @@ pub struct RoundFacts {
     pub opening: Option<Opening>,
     pub team_buy: Buy,
     pub enemy_buy: Buy,
+    pub team_economy: TeamEconomy,
+    pub enemy_economy: TeamEconomy,
     pub kill_items: Vec<String>,
 }
 
@@ -206,19 +218,24 @@ fn parse(details_json: &str) -> Result<RoundDetails, String> {
     serde_json::from_str(details_json).map_err(|error| format!("Unreadable match details: {error}"))
 }
 
-fn classify_buy(round: &RoundOutcome, context: &RoundContext, is_my_team: bool) -> Buy {
-    if round.round_num == 0 || round.round_num == REGULATION_HALF {
-        return Buy::Pistol;
-    }
-    let loadouts: Vec<i64> = round
+fn average_economy(round: &RoundOutcome, context: &RoundContext, is_my_team: bool) -> TeamEconomy {
+    let players: Vec<&PlayerEconomy> = round
         .player_economies
         .iter()
         .flatten()
         .filter(|economy| context.is_ally(&economy.subject) == is_my_team)
-        .map(|economy| economy.loadout_value)
         .collect();
-    let average = if loadouts.is_empty() { 0 } else { loadouts.iter().sum::<i64>() / loadouts.len() as i64 };
-    match average {
+    let average = |pick: fn(&PlayerEconomy) -> i64| {
+        if players.is_empty() { 0 } else { players.iter().map(|player| pick(player)).sum::<i64>() / players.len() as i64 }
+    };
+    TeamEconomy { loadout: average(|player| player.loadout_value), bank: average(|player| player.remaining) }
+}
+
+fn classify_buy(round: &RoundOutcome, economy: &TeamEconomy) -> Buy {
+    if round.round_num == 0 || round.round_num == REGULATION_HALF {
+        return Buy::Pistol;
+    }
+    match economy.loadout {
         value if value < ECO_LOADOUT_LIMIT => Buy::Eco,
         value if value < FULL_BUY_LOADOUT => Buy::Half,
         _ => Buy::Full,
@@ -299,6 +316,8 @@ fn facts_for_round(round: &RoundOutcome, all_kills: &[KillEvent], context: &Roun
     let assisted = kills.iter().any(|kill| kill.assistants.iter().any(|assistant| assistant == context.puuid));
     let traded = died && was_traded(&kills, context);
     let won = round.winning_team == context.my_team;
+    let team_economy = average_economy(round, context, true);
+    let enemy_economy = average_economy(round, context, false);
     RoundFacts {
         number: round.round_num,
         side: side_of(round, won),
@@ -311,8 +330,10 @@ fn facts_for_round(round: &RoundOutcome, all_kills: &[KillEvent], context: &Roun
         kast: !my_kills.is_empty() || assisted || !died || traded,
         clutch_opponents: clutch_opponents(&kills, context),
         opening: opening_of(kills.first(), context),
-        team_buy: classify_buy(round, context, true),
-        enemy_buy: classify_buy(round, context, false),
+        team_buy: classify_buy(round, &team_economy),
+        enemy_buy: classify_buy(round, &enemy_economy),
+        team_economy,
+        enemy_economy,
         kill_items: my_kills.iter().map(|kill| kill_item(kill)).collect(),
     }
 }
@@ -504,6 +525,13 @@ mod tests {
         assert_eq!(second.clutch_opponents, Some(3));
         assert_eq!((second.kills, second.won, second.side), (3, true, Some(Side::Defense)));
         assert_eq!(second.opening, Some(Opening::TeamDeath));
+    }
+
+    #[test]
+    fn should_average_loadout_and_bank_per_team_when_reading_rounds() {
+        let second = &facts()[1];
+        assert_eq!(second.team_economy, TeamEconomy { loadout: 4400, bank: 0 });
+        assert_eq!(second.enemy_economy.loadout, 900);
     }
 
     #[test]

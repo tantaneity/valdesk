@@ -1681,3 +1681,49 @@ nav {
   background: var(--gain);
   border-color: var(--gain);
 }
+
+.economy {
+  margin: 0;
+}
+
+.economy svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.economy-axis {
+  stroke: var(--ink);
+}
+
+.team-loadout {
+  fill: var(--gain);
+}
+
+.team-bank {
+  fill: var(--gain);
+  opacity: 0.3;
+}
+
+.enemy-loadout {
+  fill: var(--drop);
+}
+
+.enemy-bank {
+  fill: var(--drop);
+  opacity: 0.3;
+}
+
+.economy-number {
+  text-anchor: middle;
+}
+
+.economy-round.won .economy-number {
+  fill: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.economy figcaption {
+  margin-top: 10px;
+}

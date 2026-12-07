@@ -244,6 +244,11 @@ export type Side = "attack" | "defense";
 export type Buy = "pistol" | "eco" | "half" | "full";
 export type Opening = "myKill" | "myDeath" | "teamKill" | "teamDeath";
 
+export interface TeamEconomy {
+  loadout: number;
+  bank: number;
+}
+
 export interface RoundFacts {
   number: number;
   side: Side | null;
@@ -258,6 +263,8 @@ export interface RoundFacts {
   opening: Opening | null;
   teamBuy: Buy;
   enemyBuy: Buy;
+  teamEconomy: TeamEconomy;
+  enemyEconomy: TeamEconomy;
   killItems: string[];
 }
 

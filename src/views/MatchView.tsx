@@ -4,6 +4,7 @@ import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent } from "../riot/content";
 import type { Buy, Duel, MatchRow, PlayerName, RoundFacts } from "../riot/types";
+import { EconomyChart } from "./EconomyChart";
 import { NOT_APPLICABLE, StatCells } from "./MatchesView";
 
 const REGULATION_HALF = 12;
@@ -246,6 +247,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
               </span>
             </p>
             {first.roundsPlayed > 1 && <RoundTimeline rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}
+            {first.roundsPlayed > 1 && <EconomyChart rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}
             {splitTeams(players, focusPuuid).map((team) => (
               <TeamTable
                 key={team[0].teamId}

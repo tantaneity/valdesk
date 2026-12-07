@@ -67,6 +67,15 @@ const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "
 const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
 const DEMO_SKIN_STRIDE = 3;
 const DEMO_OWNED_COUNT = 40;
+const DEMO_LOADOUTS = [800, 4400, 1900, 4600, 3900, 4700, 2600, 4500, 4800, 1200, 4400, 4900];
+const DEMO_BANKS = [0, 1200, 3800, 900, 2100, 3400, 4600, 1500, 2800, 5200, 700, 3100];
+const DEMO_ENEMY_ECONOMY_SHIFT = 5;
+
+function demoEconomy(round: number, shift: number) {
+  const index = (round + shift) % DEMO_LOADOUTS.length;
+  return { loadout: DEMO_LOADOUTS[index], bank: DEMO_BANKS[index] };
+}
+
 const DEMO_FOUND_PLAYER = "demo-player-3";
 const DEMO_MAP_SAMPLE = 40;
 const DEMO_SIDE_ROUNDS = 60;
@@ -501,6 +510,8 @@ export class MockRiotClient implements RiotClient {
         teamBuy: index === 0 || index === DEMO_HALF ? "pistol" : DEMO_ROUND_BUYS[index % DEMO_ROUND_BUYS.length],
         enemyBuy: index === 0 || index === DEMO_HALF ? "pistol" : DEMO_ROUND_BUYS[(index + 3) % DEMO_ROUND_BUYS.length],
         killItems: Array.from({ length: kills }, () => DEMO_VANDAL),
+        teamEconomy: demoEconomy(index, 0),
+        enemyEconomy: demoEconomy(index, DEMO_ENEMY_ECONOMY_SHIFT),
       };
     });
     const opponents = players.filter((player) => player.teamId !== match.teamId);
