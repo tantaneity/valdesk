@@ -12,34 +12,52 @@ import {
   RankName,
 } from "../components/ui";
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { formatNumber, formatPercent } from "../format";
+import { formatNumber, formatPercent, formatTitleCase } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import {
   fetchAgentsById,
+  fetchCompetitiveTiers,
   fetchMapsByUrl,
   fetchMissionsById,
   fetchPlayerTitle,
   fetchSeasonsById,
 } from "../riot/content";
 import type { Agent } from "../riot/content";
-import type { LivePlayer, Party, PartyMember, PlayerName } from "../riot/types";
+import { buildHints } from "../riot/hints";
+import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName } from "../riot/types";
 
 const LIVE_POLL_MS = 5000;
 const FORM_GAMES = 5;
+const HINT_MATCH_LIMIT = 500;
+
+async function loadSnapshot(client: RiotClient, puuid: string) {
+  const [history, seasons, seasonsById] = await Promise.all([
+    client.getRankedHistory(puuid),
+    client.getSeasons(puuid),
+    fetchSeasonsById(),
+  ]);
+  const startOf = (seasonId: string) => Date.parse(seasonsById.get(seasonId)?.startTime ?? "") || 0;
+  const currentAct = [...seasons].sort((left, right) => startOf(right.seasonId) - startOf(left.seasonId))[0];
+  const peakTier = Math.max(0, ...seasons.map((season) => season.actRankTier));
+  return { latest: history[0], form: history.slice(0, FORM_GAMES), currentAct, peakTier };
+}
+
+type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
+
+const snapshotCache = new Map<string, Promise<Snapshot>>();
+
+function fetchSnapshot(client: RiotClient, puuid: string): Promise<Snapshot> {
+  const cached = snapshotCache.get(puuid);
+  if (cached) return cached;
+  const pending = loadSnapshot(client, puuid);
+  snapshotCache.set(puuid, pending);
+  pending.catch(() => snapshotCache.delete(puuid));
+  return pending;
+}
 
 function PlayerSnapshot({ puuid }: { puuid: string }) {
   const client = useRiotClient();
-  const snapshot = useAsync(async () => {
-    const [history, seasons, seasonsById] = await Promise.all([
-      client.getRankedHistory(puuid),
-      client.getSeasons(puuid),
-      fetchSeasonsById(),
-    ]);
-    const startOf = (seasonId: string) => Date.parse(seasonsById.get(seasonId)?.startTime ?? "") || 0;
-    const currentAct = [...seasons].sort((left, right) => startOf(right.seasonId) - startOf(left.seasonId))[0];
-    const peakTier = Math.max(0, ...seasons.map((season) => season.actRankTier));
-    return { latest: history[0], form: history.slice(0, FORM_GAMES), currentAct, peakTier };
-  }, [client, puuid]);
+  const snapshot = useAsync(() => fetchSnapshot(client, puuid), [client, puuid]);
 
   if (snapshot.error)
     return (
@@ -152,6 +170,51 @@ function useLiveMatch() {
 }
 
 type LiveMatchState = ReturnType<typeof useLiveMatch>;
+type LiveMatchData = NonNullable<LiveMatchState["data"]>;
+
+function HintsCard({ data }: { data: LiveMatchData }) {
+  const client = useRiotClient();
+  const { match, names, agentsById, mapName } = data;
+  const myAgentId = match.players.find((player) => player.puuid === client.puuid)?.agentId ?? null;
+  const rosterKey = match.players.map((player) => player.puuid).join();
+  const hints = useAsync(async () => {
+    const [myMatches, tiers, snapshots] = await Promise.all([
+      client.getMatches(HINT_MATCH_LIMIT),
+      fetchCompetitiveTiers(),
+      Promise.all(match.players.map((player) => fetchSnapshot(client, player.puuid))),
+    ]);
+    const players = match.players.map((player, index) => ({
+      label:
+        names.get(player.puuid)?.gameName ??
+        (player.agentId ? agentsById.get(player.agentId)?.displayName : undefined) ??
+        "A player",
+      isAlly: player.isAlly,
+      tier: snapshots[index].latest?.tierAfter ?? 0,
+      peakTier: snapshots[index].peakTier,
+      recentWins: snapshots[index].form.filter((game) => game.rankedRatingEarned > 0).length,
+    }));
+    return buildHints({
+      mapId: match.mapId,
+      mapName,
+      myAgentId,
+      myMatches,
+      players: match.phase === "ingame" ? players : players.filter((player) => player.isAlly),
+      agentName: (agentId) => agentsById.get(agentId)?.displayName ?? "That agent",
+      rankName: (tier) => formatTitleCase(tiers.get(tier)?.tierName ?? "a higher rank"),
+    });
+  }, [client, match.mapId, match.phase, myAgentId, rosterKey]);
+
+  if (!hints.data || hints.data.length === 0) return null;
+  return (
+    <div className="stack">
+      {hints.data.map((hint) => (
+        <div key={hint.text} className={hint.tone === "warn" ? "advice is-warning" : "advice"}>
+          <p className="statement">{hint.text}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function LiveMatchCard({ live }: { live: LiveMatchState }) {
   return (
@@ -163,6 +226,7 @@ function LiveMatchCard({ live }: { live: LiveMatchState }) {
               <p className="muted">
                 {data.match.phase === "pregame" ? "Agent select" : "In game"} · {data.mapName}
               </p>
+              <HintsCard data={data} />
               <LiveTeam
                 title="Your team"
                 players={data.match.players.filter((player) => player.isAlly)}
