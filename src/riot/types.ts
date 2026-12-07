@@ -165,9 +165,17 @@ export interface TiltReport {
   };
 }
 
+export interface RankPoint {
+  startedAt: number;
+  tier: number;
+  rr: number;
+  rrEarned: number;
+}
+
 export interface Insights {
   rankedGames: number;
   current: { tier: number; rr: number } | null;
+  progress: RankPoint[];
   mmr: MmrEstimate | null;
   tilt: TiltReport | null;
 }

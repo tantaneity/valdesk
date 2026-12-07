@@ -29,6 +29,7 @@ const BREAK_ADVICE_MARGIN: f64 = 0.07;
 pub struct Insights {
     pub ranked_games: usize,
     pub current: Option<CurrentRank>,
+    pub progress: Vec<RankPoint>,
     pub mmr: Option<MmrEstimate>,
     pub tilt: Option<TiltReport>,
 }
@@ -38,6 +39,24 @@ pub struct Insights {
 pub struct CurrentRank {
     pub tier: i64,
     pub rr: i64,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RankPoint {
+    pub started_at: i64,
+    pub tier: i64,
+    pub rr: i64,
+    pub rr_earned: i64,
+}
+
+fn rank_progress(games: &[RankedGame]) -> Vec<RankPoint> {
+    games
+        .iter()
+        .filter_map(|game| {
+            Some(RankPoint { started_at: game.started_at, tier: game.tier_after, rr: game.rr_after?, rr_earned: game.rr_earned? })
+        })
+        .collect()
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone, Copy)]
@@ -383,6 +402,7 @@ pub fn build_insights(games: &[RankedGame], now_ms: i64) -> Insights {
         ranked_games: games.len(),
         mmr: current.as_ref().and_then(|current| estimate_mmr(games, current)),
         tilt: analyze_tilt(games, now_ms),
+        progress: rank_progress(games),
         current,
     }
 }
@@ -413,6 +433,13 @@ mod tests {
                 game(index as i64 * DAY_MS, won, if won { gain } else { -loss })
             })
             .collect()
+    }
+
+    #[test]
+    fn should_skip_games_without_known_rr_when_building_progress() {
+        let unknown = RankedGame { rr_after: None, rr_earned: None, ..game(0, false, 0) };
+        let progress = rank_progress(&[unknown, game(DAY_MS, true, 18)]);
+        assert_eq!(progress, vec![RankPoint { started_at: DAY_MS, tier: 19, rr: 50, rr_earned: 18 }]);
     }
 
     #[test]

@@ -1649,3 +1649,35 @@ nav {
   color: var(--accent);
   font-weight: 600;
 }
+
+.summary-strip.compact {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 12px 0 0;
+}
+
+.summary-strip.compact strong {
+  font-size: 22px;
+}
+
+.session-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.session-game {
+  min-width: 44px;
+  padding: 5px 8px;
+  font-size: 12px;
+  color: var(--drop);
+  background: none;
+  border: 1px solid var(--drop);
+  cursor: pointer;
+}
+
+.session-game.win {
+  color: var(--paper);
+  background: var(--gain);
+  border-color: var(--gain);
+}

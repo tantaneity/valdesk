@@ -49,7 +49,7 @@ const RR_DELTAS = [21, -14, 18, 24, -9, 16, -19, 22, 13, -11];
 const ASCENDANT_2_TIER = 22;
 const RR_PER_TIER = 100;
 const STARTING_RR = 47;
-const MATCH_GAP_MS = 5.5 * SECONDS_PER_HOUR * 1000;
+const MATCH_GAP_MS = 0.75 * SECONDS_PER_HOUR * 1000;
 const WEEKLY_PROGRESS_SHARE = [0.66, 0.4, 1];
 
 const DEMO_MATCH_COUNT = 24;
@@ -125,7 +125,7 @@ const DEMO_KILLS = [22, 14, 19, 9, 25, 17, 12, 20, 16, 11, 23, 15];
 const DEMO_DEATHS = [15, 17, 13, 18, 14, 16, 19, 12, 17, 15, 13, 18];
 const DEMO_ROUNDS_LOST = [7, 13, 9, 13, 4, 11, 13, 10, 13, 8, 6, 13];
 
-const DEMO_INSIGHTS: Insights = {
+const DEMO_INSIGHTS: Omit<Insights, "progress"> = {
   rankedGames: 87,
   current: { tier: ASCENDANT_2_TIER, rr: STARTING_RR },
   mmr: {
@@ -456,7 +456,15 @@ export class MockRiotClient implements RiotClient {
   }
 
   async getInsights(): Promise<Insights> {
-    return DEMO_INSIGHTS;
+    const progress = buildRankedHistory([""])
+      .map((update) => ({
+        startedAt: update.startedAt,
+        tier: update.tierAfter,
+        rr: update.rankedRatingAfter,
+        rrEarned: update.rankedRatingEarned,
+      }))
+      .reverse();
+    return { ...DEMO_INSIGHTS, progress };
   }
 
   async getRoundStats(): Promise<RoundStats> {

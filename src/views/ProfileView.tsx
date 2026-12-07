@@ -1,4 +1,5 @@
 import { AsyncContent, Card, IconButton, PlayerBanner, RankBadge, RankName } from "../components/ui";
+import { RankProgressCard, SessionCard } from "./SessionCards";
 import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchMapsByUrl, fetchPlayerTitle, fetchSeasonsById } from "../riot/content";
@@ -204,6 +205,7 @@ function TiltCard({ tilt }: { tilt: TiltReport | null }) {
 function InsightCards({ insights }: { insights: Insights }) {
   return (
     <>
+      <RankProgressCard progress={insights.progress} />
       <ForecastCard mmr={insights.mmr} />
       <TiltCard tilt={insights.tilt} />
     </>
@@ -302,6 +304,7 @@ export function ProfileView() {
             <AsyncContent state={insights}>{(data) => <InsightCards insights={data} />}</AsyncContent>
           </div>
           <div className="column">
+            <SessionCard />
             <Card title="Recent ranked" action={<IconButton icon="refresh" label="Refresh" onClick={profile.reload} />}>
               <div className="form-strip">
                 {history.map((match) => (
