@@ -21,3 +21,5 @@ export const ITEM_TYPE = {
 export const SPRAY_SLOTS = 4;
 
 export const SUPPORT_URL = "https://ko-fi.com/tantaneity";
+export const PLAYER_PREVIEW_MATCHES = 5;
+export const PLAYER_FULL_MATCHES = 100;

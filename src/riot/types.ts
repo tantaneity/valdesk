@@ -196,7 +196,7 @@ export interface RiotClient {
   getMatches(limit: number, puuid?: string): Promise<MatchRow[]>;
   getScoreboard(matchId: string): Promise<MatchRow[]>;
   getNames(puuids: string[]): Promise<Map<string, PlayerName>>;
-  syncPlayer(puuid: string): Promise<SyncReport>;
+  syncPlayer(puuid: string, matchCount: number): Promise<SyncReport>;
   getInsights(): Promise<Insights>;
   getRoundStats(puuid?: string): Promise<RoundStats>;
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;

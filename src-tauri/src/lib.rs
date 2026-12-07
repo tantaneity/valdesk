@@ -26,7 +26,7 @@ struct AppState {
 const POISONED_LOCK: &str = "session lock poisoned";
 const POISONED_DATABASE: &str = "database lock poisoned";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
-const PLAYER_MATCH_COUNT: usize = 10;
+const MAX_PLAYER_MATCH_COUNT: usize = 100;
 const ROUND_STATS_MATCHES: i64 = 100;
 const TEAMMATE_MIN_GAMES: i64 = 3;
 
@@ -102,9 +102,10 @@ async fn sync_player_matches(
     state: State<'_, AppState>,
     database: State<'_, Mutex<Database>>,
     puuid: String,
+    match_count: usize,
 ) -> Result<SyncReport, String> {
     let session = state.current()?;
-    sync::sync_player(&session, &database, &puuid, PLAYER_MATCH_COUNT).await
+    sync::sync_player(&session, &database, &puuid, match_count.clamp(1, MAX_PLAYER_MATCH_COUNT)).await
 }
 
 #[tauri::command]

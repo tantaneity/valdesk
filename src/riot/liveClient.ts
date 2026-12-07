@@ -425,8 +425,8 @@ class LiveRiotClient implements RiotClient {
     );
   }
 
-  syncPlayer(puuid: string): Promise<SyncReport> {
-    return invoke<SyncReport>("sync_player_matches", { puuid });
+  syncPlayer(puuid: string, matchCount: number): Promise<SyncReport> {
+    return invoke<SyncReport>("sync_player_matches", { puuid, matchCount });
   }
 
   getInsights(): Promise<Insights> {

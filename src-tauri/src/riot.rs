@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -7,6 +8,8 @@ use tauri::AppHandle;
 use crate::web_auth::{self, AuthTokens, WebLogin};
 
 const LOCAL_HOST: &str = "https://127.0.0.1";
+const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(3);
+const MAX_RATE_LIMIT_RETRIES: u32 = 4;
 const LOCAL_USER: &str = "riot";
 const LOCKFILE_PATH: &str = "Riot Games/Riot Client/Config/lockfile";
 const SHOOTER_LOG_PATH: &str = "VALORANT/Saved/Logs/ShooterGame.log";
@@ -277,6 +280,12 @@ impl RiotSession {
         let (mut status, mut text) = self.send(service, &http_method, path, body.as_ref()).await?;
         if let (reqwest::StatusCode::UNAUTHORIZED, TokenSource::Web(web_login)) = (status, &self.source) {
             web_login.expire().await;
+            (status, text) = self.send(service, &http_method, path, body.as_ref()).await?;
+        }
+        let mut attempt = 0;
+        while status == reqwest::StatusCode::TOO_MANY_REQUESTS && attempt < MAX_RATE_LIMIT_RETRIES {
+            attempt += 1;
+            tokio::time::sleep(RATE_LIMIT_BACKOFF * attempt).await;
             (status, text) = self.send(service, &http_method, path, body.as_ref()).await?;
         }
         parse_body(status, &text)
