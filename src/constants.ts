@@ -19,3 +19,5 @@ export const ITEM_TYPE = {
   spray: "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
 } as const;
 export const SPRAY_SLOTS = 4;
+
+export const SUPPORT_URL = "https://ko-fi.com/tantaneity";

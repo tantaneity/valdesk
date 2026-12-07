@@ -1,4 +1,5 @@
 import { isTauri } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -6,6 +7,7 @@ import "./App.css";
 import { PlayerSearch } from "./components/PlayerSearch";
 import { PlayerCardArt } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { SUPPORT_URL } from "./constants";
 import {
   NavigatorContext,
   RiotClientContext,
@@ -139,6 +141,14 @@ function Account({ connection, onConnectionChange }: AccountProps) {
   );
 }
 
+async function openSupportPage() {
+  if (isTauri()) {
+    await openUrl(SUPPORT_URL);
+    return;
+  }
+  window.open(SUPPORT_URL, "_blank", "noopener");
+}
+
 function StatusBar() {
   const sync = useSync();
   const percent = sync.progress && sync.progress.total > 0 ? (sync.progress.done / sync.progress.total) * 100 : 0;
@@ -159,9 +169,14 @@ function StatusBar() {
           <span style={{ width: `${percent}%` }} />
         </div>
       )}
-      <button className="text-button" disabled={sync.isSyncing} onClick={sync.startSync}>
-        Sync now
-      </button>
+      <span className="card-actions">
+        <button className="text-button" onClick={openSupportPage}>
+          Support on Ko-fi
+        </button>
+        <button className="text-button" disabled={sync.isSyncing} onClick={sync.startSync}>
+          Sync now
+        </button>
+      </span>
     </footer>
   );
 }

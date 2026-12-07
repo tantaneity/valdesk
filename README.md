@@ -4,6 +4,8 @@ Desktop VALORANT tracker. Builds for Windows and macOS are in [Releases](../../r
 
 Sign in with your Riot account and you get the live match (ranks of both teams in agent select and in game), your profile with rank history and an RR chart, every match stored locally with round by round stats (sides, first duels, economy, clutches, trades, KAST), the store with your wishlist and past rotations, and a loadout editor with presets. Look up anyone by Name#TAG too. The app updates itself.
 
+Like it? [Buy me a coffee on Ko-fi](https://ko-fi.com/tantaneity).
+
 ![Live](docs/screenshots/live.png)
 ![Profile](docs/screenshots/profile.png)
 ![Stats](docs/screenshots/stats.png)
