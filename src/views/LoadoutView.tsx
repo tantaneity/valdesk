@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { AsyncContent, Card, PlayerCardArt } from "../components/ui";
 import { formatRelative } from "../format";
 import { useAsync, useRiotClient } from "../hooks";
-import { fetchBuddies, fetchPlayerCards, fetchPlayerTitles, fetchWeapons } from "../riot/content";
-import type { Buddy, PlayerCard, PlayerTitle, Skin, Weapon } from "../riot/content";
+import { ITEM_TYPE, SPRAY_SLOTS } from "../constants";
+import { fetchBuddies, fetchPlayerCards, fetchPlayerTitles, fetchSprays, fetchWeapons } from "../riot/content";
+import type { Buddy, PlayerCard, PlayerTitle, Skin, Spray, Weapon } from "../riot/content";
 import {
   buddyByLevel,
   equipSkin,
@@ -12,8 +13,12 @@ import {
   ownedChromas,
   ownedLevels,
   ownedSkins,
+  randomizeGuns,
+  readFavorites,
   readPresets,
   replaceGun,
+  withPreset,
+  writeFavorites,
   writePresets,
 } from "../riot/loadout";
 import type { LoadoutPreset } from "../riot/loadout";
@@ -32,13 +37,14 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CATEGORY_PREFIX = "EEquippableCategory::";
 const ESCAPE_KEY = "Escape";
 
-type Drawer = { kind: "gun"; weaponId: string } | { kind: "card" } | { kind: "title" };
+type Drawer = { kind: "gun"; weaponId: string } | { kind: "card" } | { kind: "title" } | { kind: "spray"; slot: number };
 
 interface Catalog {
   weapons: Map<string, Weapon>;
   buddiesByLevel: Map<string, Buddy>;
   cards: PlayerCard[];
   titles: PlayerTitle[];
+  sprays: Map<string, Spray>;
   inventory: Inventory;
 }
 
@@ -80,10 +86,12 @@ interface GunEditorProps {
   gun: GunLoadout;
   loadout: Loadout;
   catalog: Catalog;
+  favorites: Set<string>;
+  onToggleFavorite: (skinId: string) => void;
   onChange: (gun: GunLoadout) => void;
 }
 
-function GunEditor({ weapon, gun, loadout, catalog, onChange }: GunEditorProps) {
+function GunEditor({ weapon, gun, loadout, catalog, favorites, onToggleFavorite, onChange }: GunEditorProps) {
   const [filter, setFilter] = useState("");
   const skins = ownedSkins(weapon, catalog.inventory).filter((skin) =>
     skin.displayName.toLowerCase().includes(filter.trim().toLowerCase()),
@@ -148,16 +156,28 @@ function GunEditor({ weapon, gun, loadout, catalog, onChange }: GunEditorProps) 
           onChange={(event) => setFilter(event.target.value)}
         />
         <div className="pick-grid">
-          {skins.map((candidate) => (
-            <button
-              key={candidate.uuid}
-              className={candidate.uuid === gun.skinId ? "pick selected" : "pick"}
-              onClick={() => onChange(equipSkin(gun, weapon, candidate, catalog.inventory))}
-            >
-              <img src={candidate.chromas[0]?.fullRender ?? candidate.displayIcon ?? weapon.displayIcon} alt="" />
-              <span>{candidate.displayName}</span>
-            </button>
-          ))}
+          {skins.map((candidate) => {
+            const isFavorite = favorites.has(candidate.uuid);
+            return (
+              <div key={candidate.uuid} className="pick-wrap">
+                <button
+                  className={candidate.uuid === gun.skinId ? "pick selected" : "pick"}
+                  onClick={() => onChange(equipSkin(gun, weapon, candidate, catalog.inventory))}
+                >
+                  <img src={candidate.chromas[0]?.fullRender ?? candidate.displayIcon ?? weapon.displayIcon} alt="" />
+                  <span>{candidate.displayName}</span>
+                </button>
+                <button
+                  className={isFavorite ? "favorite-toggle active" : "favorite-toggle"}
+                  aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
+                  title={isFavorite ? "Favorite, Randomize picks from favorites" : "Add to favorites"}
+                  onClick={() => onToggleFavorite(candidate.uuid)}
+                >
+                  {isFavorite ? "★" : "☆"}
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
       {weapon.category !== `${CATEGORY_PREFIX}Melee` && (
@@ -229,13 +249,58 @@ function TitlePicker({ loadout, catalog, onChange }: { loadout: Loadout; catalog
   );
 }
 
+function SprayPicker({ slot, loadout, catalog, onChange }: { slot: number; loadout: Loadout; catalog: Catalog; onChange: (loadout: Loadout) => void }) {
+  const equipped = loadout.expressions[slot]?.assetId;
+  const choose = (assetId: string) => {
+    const expressions = [...loadout.expressions];
+    expressions[Math.min(slot, expressions.length)] = { typeId: ITEM_TYPE.spray, assetId };
+    onChange({ ...loadout, expressions });
+  };
+  return (
+    <div className="card-grid">
+      {catalog.inventory.sprays
+        .map((sprayId) => catalog.sprays.get(sprayId))
+        .filter((spray): spray is Spray => spray !== undefined)
+        .sort((left, right) => left.displayName.localeCompare(right.displayName))
+        .map((spray) => (
+          <button
+            key={spray.uuid}
+            className={spray.uuid === equipped ? "pick selected" : "pick"}
+            title={spray.displayName}
+            onClick={() => choose(spray.uuid)}
+          >
+            <img src={spray.fullTransparentIcon ?? spray.displayIcon ?? ""} alt="" />
+          </button>
+        ))}
+    </div>
+  );
+}
+
+function SpraysCard({ loadout, catalog, onOpen }: { loadout: Loadout; catalog: Catalog; onOpen: (slot: number) => void }) {
+  return (
+    <Card title="Sprays">
+      <div className="spray-slots">
+        {Array.from({ length: SPRAY_SLOTS }, (_, slot) => {
+          const spray = catalog.sprays.get(loadout.expressions[slot]?.assetId ?? "");
+          return (
+            <button key={slot} className="spray-slot" title={spray?.displayName ?? "Empty"} onClick={() => onOpen(slot)}>
+              {spray ? <img src={spray.fullTransparentIcon ?? spray.displayIcon ?? ""} alt="" /> : <span className="muted">Empty</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 interface PresetsCardProps {
   puuid: string;
   loadout: Loadout;
   onApply: (loadout: Loadout) => void;
+  onRandomize: () => void;
 }
 
-function PresetsCard({ puuid, loadout, onApply }: PresetsCardProps) {
+function PresetsCard({ puuid, loadout, onApply, onRandomize }: PresetsCardProps) {
   const [presets, setPresets] = useState<LoadoutPreset[]>(() => readPresets(puuid));
   const [name, setName] = useState("");
 
@@ -253,7 +318,14 @@ function PresetsCard({ puuid, loadout, onApply }: PresetsCardProps) {
   };
 
   return (
-    <Card title="Presets">
+    <Card
+      title="Presets"
+      action={
+        <button className="text-button" onClick={onRandomize} title="Random owned skin and variant on every gun, favorites first">
+          Randomize
+        </button>
+      }
+    >
       <form
         className="preset-form"
         onSubmit={(event) => {
@@ -276,7 +348,7 @@ function PresetsCard({ puuid, loadout, onApply }: PresetsCardProps) {
                 <strong>{preset.name}</strong>
                 <div className="muted">saved {formatRelative(preset.savedAt)}</div>
               </div>
-              <button className="button" onClick={() => onApply(preset.loadout)}>
+              <button className="button" onClick={() => onApply(withPreset(loadout, preset.loadout))}>
                 Apply
               </button>
               <button className="text-button" onClick={() => update(presets.filter((other) => other.id !== preset.id))}>
@@ -322,6 +394,13 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
   const client = useRiotClient();
   const { loadout, isSaving, error, save } = useLoadoutSaver(initial);
   const [drawer, setDrawer] = useState<Drawer | null>(null);
+  const [favorites, setFavorites] = useState<Set<string>>(() => readFavorites(client.puuid));
+  const toggleFavorite = (skinId: string) => {
+    const next = new Set(favorites);
+    if (!next.delete(skinId)) next.add(skinId);
+    writeFavorites(client.puuid, next);
+    setFavorites(next);
+  };
   const titlesById = new Map(catalog.titles.map((title) => [title.uuid, title]));
   const gunsByWeapon = new Map(loadout.guns.map((gun) => [gun.weaponId, gun]));
   const weapons = [...catalog.weapons.values()].filter((weapon) => gunsByWeapon.has(weapon.uuid));
@@ -336,7 +415,12 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
 
   const drawerWeapon = drawer?.kind === "gun" ? catalog.weapons.get(drawer.weaponId) : undefined;
   const drawerGun = drawerWeapon ? gunsByWeapon.get(drawerWeapon.uuid) : undefined;
-  const drawerTitle = drawer?.kind === "card" ? "Player card" : drawer?.kind === "title" ? "Title" : drawerWeapon?.displayName;
+  const drawerTitles: Record<Drawer["kind"], string | undefined> = {
+    card: "Player card",
+    title: "Title",
+    spray: "Spray",
+    gun: drawerWeapon?.displayName,
+  };
   const status = error ? <span className="error-text">Not saved: {error}</span> : isSaving ? "Saving…" : "Saved to your account";
 
   return (
@@ -360,8 +444,14 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
             </div>
           </div>
         </Card>
-        <PresetsCard puuid={client.puuid} loadout={loadout} onApply={save} />
+        <PresetsCard
+          puuid={client.puuid}
+          loadout={loadout}
+          onApply={save}
+          onRandomize={() => save(randomizeGuns(loadout, catalog.weapons, catalog.inventory, favorites))}
+        />
       </div>
+      <SpraysCard loadout={loadout} catalog={catalog} onOpen={(slot) => setDrawer({ kind: "spray", slot })} />
       {CATEGORY_ORDER.map((category) => {
         const group = weapons.filter((weapon) => categoryOf(weapon) === category);
         if (group.length === 0) return null;
@@ -386,7 +476,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
       {drawer && (
         <aside className="drawer">
           <header className="drawer-header">
-            <h2>{drawerTitle}</h2>
+            <h2>{drawerTitles[drawer.kind]}</h2>
             <button className="text-button" onClick={() => setDrawer(null)}>
               Close
             </button>
@@ -398,11 +488,14 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
               gun={drawerGun}
               loadout={loadout}
               catalog={catalog}
+              favorites={favorites}
+              onToggleFavorite={toggleFavorite}
               onChange={(gun) => save(replaceGun(loadout, gun))}
             />
           )}
           {drawer.kind === "card" && <CardPicker loadout={loadout} catalog={catalog} onChange={save} />}
           {drawer.kind === "title" && <TitlePicker loadout={loadout} catalog={catalog} onChange={save} />}
+          {drawer.kind === "spray" && <SprayPicker slot={drawer.slot} loadout={loadout} catalog={catalog} onChange={save} />}
         </aside>
       )}
     </div>
@@ -412,19 +505,21 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
 export function LoadoutView() {
   const client = useRiotClient();
   const state = useAsync(async () => {
-    const [loadout, inventory, weapons, buddies, cards, titles] = await Promise.all([
+    const [loadout, inventory, weapons, buddies, cards, titles, sprays] = await Promise.all([
       client.getLoadout(),
       client.getInventory(),
       fetchWeapons(),
       fetchBuddies(),
       fetchPlayerCards(),
       fetchPlayerTitles(),
+      fetchSprays(),
     ]);
     const catalog: Catalog = {
       weapons: new Map(weapons.map((weapon) => [weapon.uuid, weapon])),
       buddiesByLevel: buddyByLevel(buddies),
       cards,
       titles,
+      sprays: new Map(sprays.map((spray) => [spray.uuid, spray])),
       inventory,
     };
     return { loadout, catalog };

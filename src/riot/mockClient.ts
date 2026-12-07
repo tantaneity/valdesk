@@ -1,4 +1,4 @@
-import { WEEKLY_MISSION_TYPE } from "../constants";
+import { ITEM_TYPE, SPRAY_SLOTS, WEEKLY_MISSION_TYPE } from "../constants";
 import {
   fetchAgents,
   fetchBuddies,
@@ -8,6 +8,7 @@ import {
   fetchPlayerTitles,
   fetchSeasons,
   fetchSkins,
+  fetchSprays,
   fetchWeapons,
 } from "./content";
 import type {
@@ -217,11 +218,12 @@ function buildRankedHistory(mapUrls: string[]): RankedUpdate[] {
 }
 
 async function buildDemoInventory(): Promise<Inventory> {
-  const [weapons, buddies, cards, titles] = await Promise.all([
+  const [weapons, buddies, cards, titles, sprays] = await Promise.all([
     fetchWeapons(),
     fetchBuddies(),
     fetchPlayerCards(),
     fetchPlayerTitles(),
+    fetchSprays(),
   ]);
   const ownedSkins = weapons.flatMap((weapon) =>
     weapon.skins.filter((skin, index) => skin.uuid !== weapon.defaultSkinUuid && index % DEMO_SKIN_STRIDE === 0),
@@ -235,11 +237,17 @@ async function buildDemoInventory(): Promise<Inventory> {
     })),
     cards: cards.slice(0, DEMO_OWNED_COUNT).map((card) => card.uuid),
     titles: titles.slice(0, DEMO_OWNED_COUNT).map((title) => title.uuid),
+    sprays: sprays.slice(0, DEMO_OWNED_COUNT).map((spray) => spray.uuid),
   };
 }
 
 async function buildDemoLoadout(): Promise<Loadout> {
-  const [weapons, cards, titles] = await Promise.all([fetchWeapons(), fetchPlayerCards(), fetchPlayerTitles()]);
+  const [weapons, cards, titles, sprays] = await Promise.all([
+    fetchWeapons(),
+    fetchPlayerCards(),
+    fetchPlayerTitles(),
+    fetchSprays(),
+  ]);
   const guns = weapons.map((weapon) => {
     const skin = weapon.skins.find((candidate) => candidate.uuid === weapon.defaultSkinUuid) ?? weapon.skins[0];
     return {
@@ -250,7 +258,10 @@ async function buildDemoLoadout(): Promise<Loadout> {
       buddy: null,
     };
   });
-  return { guns, cardId: cards[0].uuid, titleId: titles[0].uuid };
+  const expressions = sprays
+    .slice(0, SPRAY_SLOTS)
+    .map((spray) => ({ typeId: ITEM_TYPE.spray, assetId: spray.uuid }));
+  return { guns, cardId: cards[0].uuid, titleId: titles[0].uuid, expressions };
 }
 
 export class MockRiotClient implements RiotClient {

@@ -16,4 +16,6 @@ export const ITEM_TYPE = {
   buddy: "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
   playerCard: "3f296c07-64c3-494c-923b-fe692a4fa1bd",
   playerTitle: "de7caa6b-adf7-4588-bbd1-143831e786c6",
+  spray: "d5f120f8-ff8c-4aac-92ea-f2b5acbe9475",
 } as const;
+export const SPRAY_SLOTS = 4;

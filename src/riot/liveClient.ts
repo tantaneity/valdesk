@@ -48,7 +48,7 @@ interface RawGun {
 
 interface RawFullLoadout {
   Guns: RawGun[];
-  ActiveExpressions: unknown[];
+  ActiveExpressions: { TypeID: string; AssetID: string }[];
   Identity: { PlayerCardID: string; PlayerTitleID: string } & Record<string, unknown>;
   Incognito: boolean;
 }
@@ -80,7 +80,12 @@ function toRawGun(gun: GunLoadout, current: RawGun | undefined): RawGun {
 }
 
 function toLoadout(raw: RawFullLoadout): Loadout {
-  return { guns: raw.Guns.map(toGunLoadout), cardId: raw.Identity.PlayerCardID, titleId: raw.Identity.PlayerTitleID };
+  return {
+    guns: raw.Guns.map(toGunLoadout),
+    cardId: raw.Identity.PlayerCardID,
+    titleId: raw.Identity.PlayerTitleID,
+    expressions: raw.ActiveExpressions.map((expression) => ({ typeId: expression.TypeID, assetId: expression.AssetID })),
+  };
 }
 
 interface SessionInfo {
@@ -455,7 +460,10 @@ class LiveRiotClient implements RiotClient {
     const currentGuns = new Map(current.Guns.map((gun) => [gun.ID, gun]));
     const body: RawFullLoadout = {
       Guns: loadout.guns.map((gun) => toRawGun(gun, currentGuns.get(gun.weaponId))),
-      ActiveExpressions: current.ActiveExpressions,
+      ActiveExpressions: loadout.expressions.map((expression) => ({
+        TypeID: expression.typeId,
+        AssetID: expression.assetId,
+      })),
       Identity: { ...current.Identity, PlayerCardID: loadout.cardId, PlayerTitleID: loadout.titleId },
       Incognito: current.Incognito,
     };
@@ -463,8 +471,15 @@ class LiveRiotClient implements RiotClient {
   }
 
   async getInventory(): Promise<Inventory> {
-    const [skinLevels, chromas, buddies, cards, titles] = await Promise.all(
-      [ITEM_TYPE.skinLevel, ITEM_TYPE.skinChroma, ITEM_TYPE.buddy, ITEM_TYPE.playerCard, ITEM_TYPE.playerTitle].map(
+    const [skinLevels, chromas, buddies, cards, titles, sprays] = await Promise.all(
+      [
+        ITEM_TYPE.skinLevel,
+        ITEM_TYPE.skinChroma,
+        ITEM_TYPE.buddy,
+        ITEM_TYPE.playerCard,
+        ITEM_TYPE.playerTitle,
+        ITEM_TYPE.spray,
+      ].map(
         (itemType) => request<RawEntitlements>("pd", "GET", `/store/v1/entitlements/${this.puuid}/${itemType}`),
       ),
     );
@@ -478,6 +493,7 @@ class LiveRiotClient implements RiotClient {
       })),
       cards: itemIds(cards),
       titles: itemIds(titles),
+      sprays: itemIds(sprays),
     };
   }
 

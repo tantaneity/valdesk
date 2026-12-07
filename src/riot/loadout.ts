@@ -80,3 +80,42 @@ export function readPresets(puuid: string): LoadoutPreset[] {
 export function writePresets(puuid: string, presets: LoadoutPreset[]): void {
   localStorage.setItem(presetsKey(puuid), JSON.stringify(presets));
 }
+
+const FAVORITES_KEY_PREFIX = "valdesk.favoriteSkins.";
+
+function pickRandom<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)];
+}
+
+export function randomizeGuns(loadout: Loadout, weapons: Map<string, Weapon>, inventory: Inventory, favorites: Set<string>): Loadout {
+  const guns = loadout.guns.map((gun) => {
+    const weapon = weapons.get(gun.weaponId);
+    if (!weapon) return gun;
+    const owned = ownedSkins(weapon, inventory);
+    const favored = owned.filter((skin) => favorites.has(skin.uuid));
+    const skin = pickRandom(favored.length > 0 ? favored : owned);
+    const equipped = equipSkin(gun, weapon, skin, inventory);
+    return { ...equipped, chromaId: pickRandom(ownedChromas(skin, inventory)).uuid };
+  });
+  return { ...loadout, guns };
+}
+
+export function withPreset(current: Loadout, preset: Partial<Loadout>): Loadout {
+  return { ...current, ...preset, expressions: preset.expressions ?? current.expressions };
+}
+
+function favoritesKey(puuid: string): string {
+  return `${FAVORITES_KEY_PREFIX}${puuid}`;
+}
+
+export function readFavorites(puuid: string): Set<string> {
+  const stored = localStorage.getItem(favoritesKey(puuid));
+  if (!stored) return new Set();
+  const parsed: unknown = JSON.parse(stored);
+  if (!Array.isArray(parsed)) throw new Error("Saved favorite skins are unreadable");
+  return new Set(parsed as string[]);
+}
+
+export function writeFavorites(puuid: string, favorites: Set<string>): void {
+  localStorage.setItem(favoritesKey(puuid), JSON.stringify([...favorites]));
+}

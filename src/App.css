@@ -1727,3 +1727,50 @@ nav {
 .economy figcaption {
   margin-top: 10px;
 }
+
+.pick-wrap {
+  position: relative;
+  display: grid;
+}
+
+.favorite-toggle {
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  padding: 2px 4px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--muted);
+  background: none;
+  cursor: pointer;
+}
+
+.favorite-toggle.active {
+  color: var(--accent);
+}
+
+.spray-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 120px));
+  gap: 12px;
+}
+
+.spray-slot {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 10px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.spray-slot:hover {
+  border-color: var(--ink);
+}
+
+.spray-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

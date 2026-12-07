@@ -221,10 +221,16 @@ export interface GunLoadout {
   buddy: EquippedBuddy | null;
 }
 
+export interface Expression {
+  typeId: string;
+  assetId: string;
+}
+
 export interface Loadout {
   guns: GunLoadout[];
   cardId: string;
   titleId: string;
+  expressions: Expression[];
 }
 
 export interface BuddyInstance {
@@ -238,6 +244,7 @@ export interface Inventory {
   buddies: BuddyInstance[];
   cards: string[];
   titles: string[];
+  sprays: string[];
 }
 
 export type Side = "attack" | "defense";

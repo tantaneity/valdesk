@@ -23,6 +23,14 @@ export interface Skin {
   chromas: Chroma[];
 }
 
+export interface Spray {
+  uuid: string;
+  displayName: string;
+  displayIcon: string | null;
+  fullTransparentIcon: string | null;
+  animationGif: string | null;
+}
+
 export interface BuddyLevel {
   uuid: string;
   displayIcon: string;
@@ -152,6 +160,7 @@ export const fetchLevelBorders = () => fetchContent<LevelBorder[]>("/levelborder
 export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchWeapons = () => fetchContent<Weapon[]>("/weapons");
 export const fetchBuddies = () => fetchContent<Buddy[]>("/buddies");
+export const fetchSprays = () => fetchContent<Spray[]>("/sprays");
 export const fetchPlayerTitles = () => fetchContent<PlayerTitle[]>("/playertitles");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 
