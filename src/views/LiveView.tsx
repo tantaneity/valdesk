@@ -178,8 +178,9 @@ function HintsCard({ data }: { data: LiveMatchData }) {
   const myAgentId = match.players.find((player) => player.puuid === client.puuid)?.agentId ?? null;
   const rosterKey = match.players.map((player) => player.puuid).join();
   const hints = useAsync(async () => {
-    const [myMatches, tiers, snapshots] = await Promise.all([
+    const [myMatches, coach, tiers, snapshots] = await Promise.all([
       client.getMatches(HINT_MATCH_LIMIT),
+      client.getCoachReport(),
       fetchCompetitiveTiers(),
       Promise.all(match.players.map((player) => fetchSnapshot(client, player.puuid))),
     ]);
@@ -198,6 +199,7 @@ function HintsCard({ data }: { data: LiveMatchData }) {
       mapName,
       myAgentId,
       myMatches,
+      coach,
       players: match.phase === "ingame" ? players : players.filter((player) => player.isAlly),
       agentName: (agentId) => agentsById.get(agentId)?.displayName ?? "That agent",
       rankName: (tier) => formatTitleCase(tiers.get(tier)?.tierName ?? "a higher rank"),
