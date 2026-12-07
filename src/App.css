@@ -1094,6 +1094,7 @@ nav {
 }
 
 .identity-info {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
