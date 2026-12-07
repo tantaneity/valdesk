@@ -193,6 +193,7 @@ export interface RiotClient {
   getRoundStats(puuid?: string): Promise<RoundStats>;
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
   getTeammates(puuid?: string): Promise<Teammate[]>;
+  findPlayer(gameName: string, tagLine: string): Promise<string | null>;
 }
 
 export type Side = "attack" | "defense";

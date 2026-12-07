@@ -23,7 +23,7 @@ import type {
   Wallet,
 } from "./types";
 
-type Service = "pd" | "glz";
+type Service = "pd" | "glz" | "account";
 
 const SYNC_PROGRESS_EVENT = "match-sync";
 const NOT_FOUND_STATUS = "404";
@@ -144,6 +144,10 @@ interface RawParty {
 
 interface RawContracts {
   Missions: { ID: string; Objectives: Record<string, number> | null; Complete: boolean }[];
+}
+
+interface RawAlias {
+  puuid: string;
 }
 
 function request<T>(service: Service, method: Method, path: string, body?: unknown): Promise<T> {
@@ -383,6 +387,12 @@ class LiveRiotClient implements RiotClient {
 
   getTeammates(puuid?: string): Promise<Teammate[]> {
     return invoke<Teammate[]>("get_teammates", { puuid: puuid ?? null });
+  }
+
+  async findPlayer(gameName: string, tagLine: string): Promise<string | null> {
+    const query = new URLSearchParams({ gameName, tagLine });
+    const aliases = await request<RawAlias[]>("account", "GET", `/aliases/v1/aliases?${query}`);
+    return aliases[0]?.puuid ?? null;
   }
 
   private async fetchNames(puuids: string[]): Promise<Map<string, RawName>> {

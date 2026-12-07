@@ -14,6 +14,7 @@ const VERSION_URL: &str = "https://valorant-api.com/v1/version";
 const GLZ_MARKER: &str = "https://glz-";
 const GLZ_REGION_END: &str = "-1.";
 const PVP_DOMAIN: &str = ".a.pvp.net";
+const ACCOUNT_API: &str = "https://api.account.riotgames.com";
 const LOCKFILE_FIELD_COUNT: usize = 5;
 const DEBUG_BODY_PREVIEW_CHARS: usize = 600;
 const CLIENT_PLATFORM: &str = "ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0Zm9ybU9TVmVyc2lvbiI6ICIxMC4wLjE5MDQyLjEuMjU2LjY0Yml0IiwNCgkicGxhdGZvcm1DaGlwc2V0IjogIlVua25vd24iDQp9";
@@ -45,6 +46,7 @@ pub enum Service {
     Pd,
     Glz,
     Shared,
+    Account,
 }
 
 #[derive(Deserialize)]
@@ -232,6 +234,7 @@ impl RiotSession {
             Service::Pd => format!("https://pd.{shard}{PVP_DOMAIN}"),
             Service::Glz => format!("https://glz-{region}-1.{shard}{PVP_DOMAIN}"),
             Service::Shared => format!("https://shared.{shard}{PVP_DOMAIN}"),
+            Service::Account => ACCOUNT_API.to_string(),
         }
     }
 

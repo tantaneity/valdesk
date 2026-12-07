@@ -53,6 +53,7 @@ const DEMO_KAST_STEP = 0.03;
 const DEMO_ROUND_RESULTS = ["Elimination", "Defuse", "Elimination", "Detonate", "Elimination", ""];
 const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "eco", "full"];
 const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
+const DEMO_FOUND_PLAYER = "demo-player-3";
 const DEMO_MAP_SAMPLE = 40;
 const DEMO_SIDE_ROUNDS = 60;
 const DEMO_SIDE_SWING = 6;
@@ -378,6 +379,10 @@ export class MockRiotClient implements RiotClient {
     return new Map(
       puuids.map((puuid, index) => [puuid, { gameName: `Demo Player ${index + 1}`, tagLine: DEMO_TAG }]),
     );
+  }
+
+  async findPlayer(): Promise<string | null> {
+    return DEMO_FOUND_PLAYER;
   }
 
   async syncPlayer(): Promise<SyncReport> {

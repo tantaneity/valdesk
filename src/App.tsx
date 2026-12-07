@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 import "./App.css";
+import { PlayerSearch } from "./components/PlayerSearch";
 import { PlayerCardArt } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
 import {
@@ -197,8 +198,11 @@ export default function App() {
         <NavigatorContext.Provider value={navigator}>
         <div className="app">
           <header className="masthead">
-            <div className="wordmark">
-              valdesk<span>.</span>
+            <div className="masthead-start">
+              <div className="wordmark">
+                valdesk<span>.</span>
+              </div>
+              {connection && <PlayerSearch />}
             </div>
             <nav>
               {ROUTES.map((candidate, index) => (

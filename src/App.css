@@ -154,6 +154,44 @@ nav {
   border-bottom-color: var(--ink);
 }
 
+.masthead-start {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+.player-search {
+  position: relative;
+  min-width: 0;
+}
+
+.player-search input {
+  width: 200px;
+  max-width: 100%;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  outline: none;
+}
+
+.player-search input:focus {
+  border-bottom-color: var(--ink);
+}
+
+.player-search .error-text {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .account {
   display: flex;
   align-items: center;
