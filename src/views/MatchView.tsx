@@ -1,5 +1,5 @@
-import { AsyncContent, Card, RankBadge, RankName } from "../components/ui";
-import { formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
+import { AsyncContent, Card, QueueName, RankBadge, RankName } from "../components/ui";
+import { formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent } from "../riot/content";
@@ -243,7 +243,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
             <p className="match-heading">
               <strong>{mapsByUrl.get(first.mapId)?.displayName ?? "Unknown map"}</strong>
               <span className="muted">
-                {formatQueue(first.queueId)} · {formatMatchDate(first.startedAt)}
+                <QueueName queueId={first.queueId} /> · {formatMatchDate(first.startedAt)}
               </span>
             </p>
             {first.roundsPlayed > 1 && <RoundTimeline rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}

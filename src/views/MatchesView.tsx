@@ -1,6 +1,6 @@
-import { AsyncContent } from "../components/ui";
+import { AsyncContent, QueueName } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
-import { formatDecimal, formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
+import { formatDecimal, formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
@@ -137,7 +137,7 @@ function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
     <tr className="clickable" onClick={onOpen}>
       <td>
         {formatMatchDate(match.startedAt)}
-        <div className="muted">{formatQueue(match.queueId)}</div>
+        <div className="muted"><QueueName queueId={match.queueId} /></div>
       </td>
       <td className="map-cell">{map?.displayName ?? "Unknown"}</td>
       <td>

@@ -7,11 +7,12 @@ import {
   IconButton,
   PlayerCardArt,
   ProgressBar,
+  QueueName,
   RankBadge,
   RankName,
 } from "../components/ui";
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { formatNumber, formatPercent, formatQueue } from "../format";
+import { formatNumber, formatPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import {
   fetchAgentsById,
@@ -128,7 +129,7 @@ function LiveTeam({ players, names, agentsById, title }: LiveTeamProps) {
   );
 }
 
-function LiveMatchCard() {
+function useLiveMatch() {
   const client = useRiotClient();
   const live = useAsync(async () => {
     const match = await client.getLiveMatch();
@@ -147,6 +148,12 @@ function LiveMatchCard() {
     return () => window.clearInterval(timer);
   }, [live.reload]);
 
+  return live;
+}
+
+type LiveMatchState = ReturnType<typeof useLiveMatch>;
+
+function LiveMatchCard({ live }: { live: LiveMatchState }) {
   return (
     <Card title="Current match">
       <AsyncContent state={live}>
@@ -192,7 +199,7 @@ function MemberRow({ member }: { member: PartyMember }) {
         <small className={member.isReady ? "ready" : "not-ready"}>{member.isReady ? "Ready" : "Not ready"}</small>
       </div>
       {member.isOwner && <span className="owner-dot" title="Party leader" />}
-      <RankBadge tier={member.competitiveTier} size="small" />
+      {member.competitiveTier > 0 && <RankBadge tier={member.competitiveTier} size="small" />}
     </div>
   );
 }
@@ -214,7 +221,7 @@ function QueueButton({ party, onToggled }: { party: Party; onToggled: () => void
   return (
     <>
       <div className="party-footer">
-        <span className="pill">{formatQueue(party.queueId)}</span>
+        <span className="pill"><QueueName queueId={party.queueId} /></span>
         <button className={party.isQueueing ? "button primary queueing" : "button primary"} onClick={toggleQueue}>
           <Icon name={party.isQueueing ? "stop" : "play"} />
           {party.isQueueing ? "Stop queue" : "Start"}
@@ -225,9 +232,9 @@ function QueueButton({ party, onToggled }: { party: Party; onToggled: () => void
   );
 }
 
-function PartyCard() {
+function PartyCard({ matchPhase }: { matchPhase: string | null }) {
   const client = useRiotClient();
-  const party = useAsync(() => client.getParty(), [client]);
+  const party = useAsync(() => client.getParty(), [client, matchPhase]);
   return (
     <Card title="Party" action={<IconButton icon="refresh" label="Refresh party" onClick={party.reload} />}>
       <AsyncContent state={party}>
@@ -238,7 +245,7 @@ function PartyCard() {
                 <MemberRow key={member.puuid} member={member} />
               ))}
             </div>
-            <QueueButton party={data} onToggled={party.reload} />
+            {matchPhase === null && <QueueButton party={data} onToggled={party.reload} />}
           </>
         )}
       </AsyncContent>
@@ -316,12 +323,14 @@ function MissionsCard() {
 }
 
 export function LiveView() {
+  const live = useLiveMatch();
+  const matchPhase = live.data?.match.phase ?? null;
   return (
     <div className="stack">
-      <LiveMatchCard />
+      <LiveMatchCard live={live} />
       <div className="columns">
         <div className="column">
-          <PartyCard />
+          <PartyCard matchPhase={matchPhase} />
           <LoadoutCard />
         </div>
         <div className="column">

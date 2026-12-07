@@ -79,6 +79,11 @@ export interface CompetitiveTier {
   largeIcon: string | null;
 }
 
+export interface GameQueue {
+  queueId: string;
+  dropdownText: string;
+}
+
 export interface GameMap {
   uuid: string;
   displayName: string;
@@ -169,6 +174,10 @@ export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchWeapons = () => fetchContent<Weapon[]>("/weapons");
 export const fetchContentTiers = () => fetchContent<ContentTier[]>("/contenttiers");
 export const fetchBuddies = () => fetchContent<Buddy[]>("/buddies");
+export const fetchQueueNames = () =>
+  fetchContent<GameQueue[]>("/gamemodes/queues").then(
+    (queues) => new Map(queues.map((queue) => [queue.queueId, queue.dropdownText])),
+  );
 export const fetchSprays = () => fetchContent<Spray[]>("/sprays");
 export const fetchPlayerTitles = () => fetchContent<PlayerTitle[]>("/playertitles");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");

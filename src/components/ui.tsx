@@ -2,8 +2,14 @@ import type { ReactNode } from "react";
 
 import type { AsyncState } from "../hooks";
 import { useAsync } from "../hooks";
-import { formatTitleCase } from "../format";
-import { fetchCompetitiveTiers, fetchCurrenciesById, fetchLevelBorders, fetchPlayerCard } from "../riot/content";
+import { formatQueue, formatTitleCase } from "../format";
+import {
+  fetchCompetitiveTiers,
+  fetchCurrenciesById,
+  fetchLevelBorders,
+  fetchPlayerCard,
+  fetchQueueNames,
+} from "../riot/content";
 import type { LevelBorder } from "../riot/content";
 
 const ICON_PATHS = {
@@ -114,6 +120,11 @@ export function PlayerBanner({ cardId, level, levelBorderId }: PlayerBannerProps
       )}
     </div>
   );
+}
+
+export function QueueName({ queueId }: { queueId: string }) {
+  const names = useAsync(fetchQueueNames, []);
+  return <>{names.data?.get(queueId) ?? formatQueue(queueId)}</>;
 }
 
 export function RankBadge({ tier, size }: { tier: number; size: "small" | "large" }) {
