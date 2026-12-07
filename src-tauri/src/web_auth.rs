@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -235,7 +235,7 @@ pub fn forget_login(app: &AppHandle) -> Result<(), String> {
 
 struct CachedTokens {
     tokens: Tokens,
-    expires_at: Instant,
+    expires_at: SystemTime,
 }
 
 pub struct WebLogin {
@@ -252,7 +252,7 @@ impl WebLogin {
                 access_token: auth.access_token.clone(),
                 entitlements_token,
             },
-            expires_at: Instant::now() + auth.expires_in,
+            expires_at: SystemTime::now() + auth.expires_in,
         };
         Ok(Self {
             app,
@@ -263,7 +263,7 @@ impl WebLogin {
 
     pub async fn tokens(&self) -> Result<Tokens, String> {
         let mut cached = self.cached.lock().await;
-        if Instant::now() + TOKEN_REFRESH_MARGIN < cached.expires_at {
+        if SystemTime::now() + TOKEN_REFRESH_MARGIN < cached.expires_at {
             return Ok(cached.tokens.clone());
         }
         let auth = authorize(&self.app, LoginMode::Silent).await?;
@@ -271,8 +271,12 @@ impl WebLogin {
             entitlements_token: fetch_entitlements(&self.http, &auth.access_token).await?,
             access_token: auth.access_token,
         };
-        cached.expires_at = Instant::now() + auth.expires_in;
+        cached.expires_at = SystemTime::now() + auth.expires_in;
         Ok(cached.tokens.clone())
+    }
+
+    pub async fn expire(&self) {
+        self.cached.lock().await.expires_at = SystemTime::UNIX_EPOCH;
     }
 }
 

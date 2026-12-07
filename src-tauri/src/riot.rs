@@ -238,24 +238,23 @@ impl RiotSession {
         }
     }
 
-    pub async fn request(
+    async fn send(
         &self,
         service: Service,
-        method: &str,
+        method: &reqwest::Method,
         path: &str,
-        body: Option<Value>,
-    ) -> Result<Value, String> {
+        body: Option<&Value>,
+    ) -> Result<(reqwest::StatusCode, String), String> {
         let tokens = self.tokens().await?;
-        let http_method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
         let mut request = self
             .http
-            .request(http_method, format!("{}{path}", self.base_url(service)))
+            .request(method.clone(), format!("{}{path}", self.base_url(service)))
             .bearer_auth(&tokens.access_token)
             .header("X-Riot-Entitlements-JWT", &tokens.entitlements_token)
             .header("X-Riot-ClientPlatform", CLIENT_PLATFORM)
             .header("X-Riot-ClientVersion", &self.client_version);
         if let Some(body) = body {
-            request = request.json(&body);
+            request = request.json(body);
         }
         let response = request.send().await.map_err(|error| error.to_string())?;
         let status = response.status();
@@ -263,6 +262,22 @@ impl RiotSession {
         if cfg!(debug_assertions) {
             let preview: String = text.chars().take(DEBUG_BODY_PREVIEW_CHARS).collect();
             eprintln!("[riot] {method} {path} -> {status} {preview}");
+        }
+        Ok((status, text))
+    }
+
+    pub async fn request(
+        &self,
+        service: Service,
+        method: &str,
+        path: &str,
+        body: Option<Value>,
+    ) -> Result<Value, String> {
+        let http_method = reqwest::Method::from_bytes(method.as_bytes()).map_err(|error| error.to_string())?;
+        let (mut status, mut text) = self.send(service, &http_method, path, body.as_ref()).await?;
+        if let (reqwest::StatusCode::UNAUTHORIZED, TokenSource::Web(web_login)) = (status, &self.source) {
+            web_login.expire().await;
+            (status, text) = self.send(service, &http_method, path, body.as_ref()).await?;
         }
         parse_body(status, &text)
     }
