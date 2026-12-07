@@ -11,7 +11,7 @@ export function PlayerView({ puuid }: { puuid: string }) {
   const history = useAsync(() => client.getRankedHistory(puuid), [client, puuid]);
   const [matchCount, setMatchCount] = useState(PLAYER_PREVIEW_MATCHES);
   const playerSync = useAsync(() => client.syncPlayer(puuid, matchCount), [client, puuid, matchCount]);
-  const identity = useAsync(() => client.getIdentity(puuid), [client, puuid]);
+  const identity = useAsync(() => client.getIdentity(puuid), [client, puuid, playerSync.isLoading]);
 
   return (
     <div className="stack">

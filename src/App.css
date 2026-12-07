@@ -1101,6 +1101,7 @@ nav {
 }
 
 .identity-name {
+  overflow-wrap: anywhere;
   font-size: 32px;
   font-weight: 600;
   letter-spacing: -0.02em;
