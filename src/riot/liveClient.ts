@@ -1,8 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
-import { COMPETITIVE_QUEUE, CURRENCY, MATCHMAKING_STATE, RANKED_HISTORY_SIZE } from "../constants";
+import { COMPETITIVE_QUEUE, CURRENCY, ITEM_TYPE, MATCHMAKING_STATE, RANKED_HISTORY_SIZE } from "../constants";
 import type {
+  GunLoadout,
+  Inventory,
+  Loadout,
   Insights,
   MatchRounds,
   RoundStats,
@@ -31,6 +34,54 @@ const LOCKED_SELECTION = "locked";
 const PLAYER_OFFLINE_ERROR = "PLAYER_DOES_NOT_EXIST";
 const GAME_NOT_RUNNING_MESSAGE = "Launch VALORANT to see your party";
 type Method = "GET" | "POST" | "PUT";
+
+interface RawGun {
+  ID: string;
+  SkinID: string;
+  SkinLevelID: string;
+  ChromaID: string;
+  CharmInstanceID?: string;
+  CharmID?: string;
+  CharmLevelID?: string;
+  Attachments: unknown[];
+}
+
+interface RawFullLoadout {
+  Guns: RawGun[];
+  ActiveExpressions: unknown[];
+  Identity: { PlayerCardID: string; PlayerTitleID: string } & Record<string, unknown>;
+  Incognito: boolean;
+}
+
+interface RawEntitlements {
+  Entitlements: { ItemID: string; InstanceID?: string }[];
+}
+
+function toGunLoadout(gun: RawGun): GunLoadout {
+  const buddy =
+    gun.CharmID && gun.CharmLevelID && gun.CharmInstanceID
+      ? { buddyId: gun.CharmID, levelId: gun.CharmLevelID, instanceId: gun.CharmInstanceID }
+      : null;
+  return { weaponId: gun.ID, skinId: gun.SkinID, skinLevelId: gun.SkinLevelID, chromaId: gun.ChromaID, buddy };
+}
+
+function toRawGun(gun: GunLoadout, current: RawGun | undefined): RawGun {
+  const charm = gun.buddy
+    ? { CharmID: gun.buddy.buddyId, CharmLevelID: gun.buddy.levelId, CharmInstanceID: gun.buddy.instanceId }
+    : {};
+  return {
+    ID: gun.weaponId,
+    SkinID: gun.skinId,
+    SkinLevelID: gun.skinLevelId,
+    ChromaID: gun.chromaId,
+    Attachments: current?.Attachments ?? [],
+    ...charm,
+  };
+}
+
+function toLoadout(raw: RawFullLoadout): Loadout {
+  return { guns: raw.Guns.map(toGunLoadout), cardId: raw.Identity.PlayerCardID, titleId: raw.Identity.PlayerTitleID };
+}
 
 interface SessionInfo {
   puuid: string;
@@ -179,7 +230,7 @@ class LiveRiotClient implements RiotClient {
     if (puuid !== this.puuid) return this.getOtherIdentity(puuid);
     const [names, loadout, accountXp] = await Promise.all([
       this.fetchNames([this.puuid]),
-      request<RawLoadout>("pd", "GET", `/personalization/v3/players/${this.puuid}/playerloadout`),
+      request<RawLoadout>("pd", "GET", this.loadoutPath()),
       request<RawAccountXp>("pd", "GET", `/account-xp/v1/players/${this.puuid}`),
     ]);
     const name = names.get(this.puuid);
@@ -393,6 +444,49 @@ class LiveRiotClient implements RiotClient {
     const query = new URLSearchParams({ gameName, tagLine });
     const aliases = await request<RawAlias[]>("account", "GET", `/aliases/v1/aliases?${query}`);
     return aliases[0]?.puuid ?? null;
+  }
+
+  async getLoadout(): Promise<Loadout> {
+    return toLoadout(await this.fetchRawLoadout());
+  }
+
+  async saveLoadout(loadout: Loadout): Promise<Loadout> {
+    const current = await this.fetchRawLoadout();
+    const currentGuns = new Map(current.Guns.map((gun) => [gun.ID, gun]));
+    const body: RawFullLoadout = {
+      Guns: loadout.guns.map((gun) => toRawGun(gun, currentGuns.get(gun.weaponId))),
+      ActiveExpressions: current.ActiveExpressions,
+      Identity: { ...current.Identity, PlayerCardID: loadout.cardId, PlayerTitleID: loadout.titleId },
+      Incognito: current.Incognito,
+    };
+    return toLoadout(await request<RawFullLoadout>("pd", "PUT", this.loadoutPath(), body));
+  }
+
+  async getInventory(): Promise<Inventory> {
+    const [skinLevels, chromas, buddies, cards, titles] = await Promise.all(
+      [ITEM_TYPE.skinLevel, ITEM_TYPE.skinChroma, ITEM_TYPE.buddy, ITEM_TYPE.playerCard, ITEM_TYPE.playerTitle].map(
+        (itemType) => request<RawEntitlements>("pd", "GET", `/store/v1/entitlements/${this.puuid}/${itemType}`),
+      ),
+    );
+    const itemIds = (raw: RawEntitlements) => raw.Entitlements.map((entitlement) => entitlement.ItemID.toLowerCase());
+    return {
+      skinLevels: itemIds(skinLevels),
+      chromas: itemIds(chromas),
+      buddies: buddies.Entitlements.filter((entitlement) => entitlement.InstanceID).map((entitlement) => ({
+        levelId: entitlement.ItemID.toLowerCase(),
+        instanceId: entitlement.InstanceID ?? "",
+      })),
+      cards: itemIds(cards),
+      titles: itemIds(titles),
+    };
+  }
+
+  private loadoutPath(): string {
+    return `/personalization/v3/players/${this.puuid}/playerloadout`;
+  }
+
+  private fetchRawLoadout(): Promise<RawFullLoadout> {
+    return request<RawFullLoadout>("pd", "GET", this.loadoutPath());
   }
 
   private async fetchNames(puuids: string[]): Promise<Map<string, RawName>> {

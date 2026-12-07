@@ -194,6 +194,42 @@ export interface RiotClient {
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
   getTeammates(puuid?: string): Promise<Teammate[]>;
   findPlayer(gameName: string, tagLine: string): Promise<string | null>;
+  getLoadout(): Promise<Loadout>;
+  saveLoadout(loadout: Loadout): Promise<Loadout>;
+  getInventory(): Promise<Inventory>;
+}
+
+export interface EquippedBuddy {
+  buddyId: string;
+  levelId: string;
+  instanceId: string;
+}
+
+export interface GunLoadout {
+  weaponId: string;
+  skinId: string;
+  skinLevelId: string;
+  chromaId: string;
+  buddy: EquippedBuddy | null;
+}
+
+export interface Loadout {
+  guns: GunLoadout[];
+  cardId: string;
+  titleId: string;
+}
+
+export interface BuddyInstance {
+  levelId: string;
+  instanceId: string;
+}
+
+export interface Inventory {
+  skinLevels: string[];
+  chromas: string[];
+  buddies: BuddyInstance[];
+  cards: string[];
+  titles: string[];
 }
 
 export type Side = "attack" | "defense";

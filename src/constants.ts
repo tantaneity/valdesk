@@ -10,3 +10,10 @@ export const RANKED_HISTORY_SIZE = 10;
 export const COMPETITIVE_QUEUE = "competitive";
 export const MATCHMAKING_STATE = "MATCHMAKING";
 export const WEEKLY_MISSION_TYPE = "EAresMissionType::Weekly";
+export const ITEM_TYPE = {
+  skinLevel: "e7c63390-eda7-46e0-bb7a-a6abdacd2433",
+  skinChroma: "3ad1b2b2-acdb-4524-852f-954a76ddae0a",
+  buddy: "dd3bf334-87f3-40bd-b043-682a57a8dc3a",
+  playerCard: "3f296c07-64c3-494c-923b-fe692a4fa1bd",
+  playerTitle: "de7caa6b-adf7-4588-bbd1-143831e786c6",
+} as const;

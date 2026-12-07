@@ -21,6 +21,7 @@ import type { LiveConnection } from "./riot/liveClient";
 import { MockRiotClient } from "./riot/mockClient";
 import type { RiotClient } from "./riot/types";
 import { LiveView } from "./views/LiveView";
+import { LoadoutView } from "./views/LoadoutView";
 import { MatchesView } from "./views/MatchesView";
 import { MatchView } from "./views/MatchView";
 import { PlayerView } from "./views/PlayerView";
@@ -33,6 +34,7 @@ const ROUTES = [
   { id: "profile", label: "Profile", view: ProfileView },
   { id: "matches", label: "Matches", view: MatchesView },
   { id: "stats", label: "Stats", view: StatsView },
+  { id: "loadout", label: "Loadout", view: LoadoutView },
   { id: "store", label: "Store", view: StoreView },
 ] as const satisfies readonly { id: string; label: string; view: () => ReactNode }[];
 

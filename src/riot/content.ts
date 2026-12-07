@@ -6,11 +6,33 @@ export interface SkinLevel {
   displayIcon: string | null;
 }
 
+export interface Chroma {
+  uuid: string;
+  displayName: string;
+  displayIcon: string | null;
+  fullRender: string | null;
+  swatch: string | null;
+}
+
 export interface Skin {
   uuid: string;
   displayName: string;
+  displayIcon: string | null;
   contentTierUuid: string | null;
   levels: SkinLevel[];
+  chromas: Chroma[];
+}
+
+export interface BuddyLevel {
+  uuid: string;
+  displayIcon: string;
+}
+
+export interface Buddy {
+  uuid: string;
+  displayName: string;
+  displayIcon: string;
+  levels: BuddyLevel[];
 }
 
 export interface PlayerCard {
@@ -29,6 +51,7 @@ export interface LevelBorder {
 
 export interface PlayerTitle {
   uuid: string;
+  displayName: string | null;
   titleText: string | null;
 }
 
@@ -82,6 +105,9 @@ export interface Weapon {
   uuid: string;
   displayName: string;
   displayIcon: string;
+  category: string;
+  defaultSkinUuid: string;
+  skins: Skin[];
 }
 
 interface CompetitiveTierTable {
@@ -125,6 +151,8 @@ export const fetchMissions = () => fetchContent<Mission[]>("/missions");
 export const fetchLevelBorders = () => fetchContent<LevelBorder[]>("/levelborders");
 export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchWeapons = () => fetchContent<Weapon[]>("/weapons");
+export const fetchBuddies = () => fetchContent<Buddy[]>("/buddies");
+export const fetchPlayerTitles = () => fetchContent<PlayerTitle[]>("/playertitles");
 export const fetchAgents = () => fetchContent<Agent[]>("/agents?isPlayableCharacter=true");
 
 export async function fetchCompetitiveTiers(): Promise<Map<number, CompetitiveTier>> {

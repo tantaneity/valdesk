@@ -1,7 +1,19 @@
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { fetchAgents, fetchMaps, fetchSeasons, fetchMissions, fetchPlayerCards, fetchSkins } from "./content";
+import {
+  fetchAgents,
+  fetchBuddies,
+  fetchMaps,
+  fetchMissions,
+  fetchPlayerCards,
+  fetchPlayerTitles,
+  fetchSeasons,
+  fetchSkins,
+  fetchWeapons,
+} from "./content";
 import type {
   Buy,
+  Inventory,
+  Loadout,
   Insights,
   MatchRounds,
   RoundFacts,
@@ -53,6 +65,8 @@ const DEMO_KAST_STEP = 0.03;
 const DEMO_ROUND_RESULTS = ["Elimination", "Defuse", "Elimination", "Detonate", "Elimination", ""];
 const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "eco", "full"];
 const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
+const DEMO_SKIN_STRIDE = 3;
+const DEMO_OWNED_COUNT = 40;
 const DEMO_FOUND_PLAYER = "demo-player-3";
 const DEMO_MAP_SAMPLE = 40;
 const DEMO_SIDE_ROUNDS = 60;
@@ -193,10 +207,62 @@ function buildRankedHistory(mapUrls: string[]): RankedUpdate[] {
   });
 }
 
+async function buildDemoInventory(): Promise<Inventory> {
+  const [weapons, buddies, cards, titles] = await Promise.all([
+    fetchWeapons(),
+    fetchBuddies(),
+    fetchPlayerCards(),
+    fetchPlayerTitles(),
+  ]);
+  const ownedSkins = weapons.flatMap((weapon) =>
+    weapon.skins.filter((skin, index) => skin.uuid !== weapon.defaultSkinUuid && index % DEMO_SKIN_STRIDE === 0),
+  );
+  return {
+    skinLevels: ownedSkins.flatMap((skin) => skin.levels.map((level) => level.uuid)),
+    chromas: ownedSkins.flatMap((skin) => skin.chromas.map((chroma) => chroma.uuid)),
+    buddies: buddies.slice(0, DEMO_OWNED_COUNT).map((buddy, index) => ({
+      levelId: buddy.levels[0].uuid,
+      instanceId: `demo-buddy-${index}`,
+    })),
+    cards: cards.slice(0, DEMO_OWNED_COUNT).map((card) => card.uuid),
+    titles: titles.slice(0, DEMO_OWNED_COUNT).map((title) => title.uuid),
+  };
+}
+
+async function buildDemoLoadout(): Promise<Loadout> {
+  const [weapons, cards, titles] = await Promise.all([fetchWeapons(), fetchPlayerCards(), fetchPlayerTitles()]);
+  const guns = weapons.map((weapon) => {
+    const skin = weapon.skins.find((candidate) => candidate.uuid === weapon.defaultSkinUuid) ?? weapon.skins[0];
+    return {
+      weaponId: weapon.uuid,
+      skinId: skin.uuid,
+      skinLevelId: skin.levels[0].uuid,
+      chromaId: skin.chromas[0].uuid,
+      buddy: null,
+    };
+  });
+  return { guns, cardId: cards[0].uuid, titleId: titles[0].uuid };
+}
+
 export class MockRiotClient implements RiotClient {
   readonly isDemo = true;
   readonly puuid = DEMO_PUUID;
   private isQueueing = false;
+  private loadout: Promise<Loadout> | null = null;
+
+  getLoadout(): Promise<Loadout> {
+    this.loadout ??= buildDemoLoadout();
+    return this.loadout;
+  }
+
+  async saveLoadout(loadout: Loadout): Promise<Loadout> {
+    this.loadout = Promise.resolve(loadout);
+    return loadout;
+  }
+
+  getInventory(): Promise<Inventory> {
+    return buildDemoInventory();
+  }
 
   async getIdentity(): Promise<PlayerIdentity> {
     const [card] = await this.pickCards(1);
