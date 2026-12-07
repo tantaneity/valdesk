@@ -31,6 +31,14 @@ export interface Spray {
   animationGif: string | null;
 }
 
+export interface ContentTier {
+  uuid: string;
+  displayName: string;
+  displayIcon: string;
+  highlightColor: string;
+  rank: number;
+}
+
 export interface BuddyLevel {
   uuid: string;
   displayIcon: string;
@@ -159,6 +167,7 @@ export const fetchMissions = () => fetchContent<Mission[]>("/missions");
 export const fetchLevelBorders = () => fetchContent<LevelBorder[]>("/levelborders");
 export const fetchSeasons = () => fetchContent<Season[]>("/seasons");
 export const fetchWeapons = () => fetchContent<Weapon[]>("/weapons");
+export const fetchContentTiers = () => fetchContent<ContentTier[]>("/contenttiers");
 export const fetchBuddies = () => fetchContent<Buddy[]>("/buddies");
 export const fetchSprays = () => fetchContent<Spray[]>("/sprays");
 export const fetchPlayerTitles = () => fetchContent<PlayerTitle[]>("/playertitles");

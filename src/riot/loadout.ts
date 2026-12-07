@@ -1,4 +1,5 @@
 import type { Buddy, Chroma, Skin, SkinLevel, Weapon } from "./content";
+import { readStoredList, writeStoredList } from "./storage";
 import type { BuddyInstance, GunLoadout, Inventory, Loadout } from "./types";
 
 const PRESETS_KEY_PREFIX = "valdesk.loadoutPresets.";
@@ -70,15 +71,11 @@ function presetsKey(puuid: string): string {
 }
 
 export function readPresets(puuid: string): LoadoutPreset[] {
-  const stored = localStorage.getItem(presetsKey(puuid));
-  if (!stored) return [];
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed)) throw new Error("Saved loadout presets are unreadable");
-  return parsed as LoadoutPreset[];
+  return readStoredList<LoadoutPreset>(presetsKey(puuid), "loadout presets");
 }
 
 export function writePresets(puuid: string, presets: LoadoutPreset[]): void {
-  localStorage.setItem(presetsKey(puuid), JSON.stringify(presets));
+  writeStoredList(presetsKey(puuid), presets);
 }
 
 const FAVORITES_KEY_PREFIX = "valdesk.favoriteSkins.";
@@ -109,13 +106,9 @@ function favoritesKey(puuid: string): string {
 }
 
 export function readFavorites(puuid: string): Set<string> {
-  const stored = localStorage.getItem(favoritesKey(puuid));
-  if (!stored) return new Set();
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed)) throw new Error("Saved favorite skins are unreadable");
-  return new Set(parsed as string[]);
+  return new Set(readStoredList<string>(favoritesKey(puuid), "favorite skins"));
 }
 
 export function writeFavorites(puuid: string, favorites: Set<string>): void {
-  localStorage.setItem(favoritesKey(puuid), JSON.stringify([...favorites]));
+  writeStoredList(favoritesKey(puuid), [...favorites]);
 }
