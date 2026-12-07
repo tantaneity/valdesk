@@ -51,6 +51,7 @@ export interface LivePlayer {
 }
 
 export interface LiveMatch {
+  matchId: string;
   phase: "pregame" | "ingame";
   mapId: string;
   players: LivePlayer[];
@@ -202,6 +203,7 @@ export interface RiotClient {
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
   getTeammates(puuid?: string): Promise<Teammate[]>;
   getCoachReport(): Promise<CoachReport | null>;
+  getRoundScore(): Promise<RoundScore | null>;
   findPlayer(gameName: string, tagLine: string): Promise<string | null>;
   getLoadout(): Promise<Loadout>;
   saveLoadout(loadout: Loadout): Promise<Loadout>;
@@ -374,6 +376,11 @@ export interface CoachReport {
   quality: ModelQuality;
   impact: Impact | null;
   buys: BuyAdvice[];
+}
+
+export interface RoundScore {
+  ally: number;
+  enemy: number;
 }
 
 export interface Teammate {

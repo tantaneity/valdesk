@@ -86,6 +86,11 @@ async fn riot_login(app: AppHandle, state: State<'_, AppState>) -> Result<Sessio
 }
 
 #[tauri::command]
+async fn get_own_presence(state: State<'_, AppState>) -> Result<Option<String>, String> {
+    state.current()?.own_presence().await
+}
+
+#[tauri::command]
 async fn riot_logout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     web_auth::forget_login(&app)?;
     state.store(None)
@@ -271,7 +276,8 @@ pub fn run() {
             get_round_stats,
             get_match_rounds,
             get_teammates,
-            get_coach_report
+            get_coach_report,
+            get_own_presence
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

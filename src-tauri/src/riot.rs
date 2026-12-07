@@ -11,6 +11,8 @@ const LOCAL_HOST: &str = "https://127.0.0.1";
 const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(3);
 const MAX_RATE_LIMIT_RETRIES: u32 = 4;
 const LOCAL_USER: &str = "riot";
+const PRESENCES_PATH: &str = "/chat/v4/presences";
+const VALORANT_PRODUCT: &str = "valorant";
 const LOCKFILE_PATH: &str = "Riot Games/Riot Client/Config/lockfile";
 const SHOOTER_LOG_PATH: &str = "VALORANT/Saved/Logs/ShooterGame.log";
 const VERSION_URL: &str = "https://valorant-api.com/v1/version";
@@ -50,6 +52,20 @@ pub enum Service {
     Glz,
     Shared,
     Account,
+}
+
+#[derive(Deserialize)]
+struct PresenceList {
+    presences: Vec<Presence>,
+}
+
+#[derive(Deserialize)]
+struct Presence {
+    puuid: String,
+    #[serde(default)]
+    product: String,
+    #[serde(default)]
+    private: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -157,6 +173,18 @@ impl LocalClient {
         Ok((Self { lockfile, http }, deployment))
     }
 
+    async fn fetch_presences(&self) -> Result<PresenceList, String> {
+        let url = format!("{LOCAL_HOST}:{}{PRESENCES_PATH}", self.lockfile.port);
+        let response = self
+            .http
+            .get(url)
+            .basic_auth(LOCAL_USER, Some(&self.lockfile.password))
+            .send()
+            .await
+            .map_err(|error| format!("Riot Client did not answer: {error}"))?;
+        read_json(response).await
+    }
+
     async fn fetch_tokens(&self) -> Result<LocalTokens, String> {
         let url = format!("{LOCAL_HOST}:{}/entitlements/v1/token", self.lockfile.port);
         let response = self
@@ -203,6 +231,16 @@ impl RiotSession {
         let session = Self { puuid, source: TokenSource::Web(web_login), deployment, client_version, http };
         let info = session.info();
         Ok((session, info))
+    }
+
+    pub async fn own_presence(&self) -> Result<Option<String>, String> {
+        let TokenSource::Local(local) = &self.source else { return Ok(None) };
+        let presences = local.fetch_presences().await?;
+        Ok(presences
+            .presences
+            .into_iter()
+            .find(|presence| presence.puuid == self.puuid && presence.product == VALORANT_PRODUCT)
+            .and_then(|presence| presence.private))
     }
 
     pub fn puuid(&self) -> &str {

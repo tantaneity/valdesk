@@ -20,6 +20,7 @@ import type {
   RoundFacts,
   RoundStats,
   CoachReport,
+  RoundScore,
   Teammate,
   LiveMatch,
   MatchRow,
@@ -265,6 +266,8 @@ async function buildDemoLoadout(): Promise<Loadout> {
   return { guns, cardId: cards[0].uuid, titleId: titles[0].uuid, expressions };
 }
 
+const DEMO_LIVE_MATCH_ID = "demo-live";
+const DEMO_ROUND_SCORE = { ally: 5, enemy: 3 };
 const DEMO_MODEL_QUALITY = {
   matches: 49,
   rounds: 1055,
@@ -410,6 +413,7 @@ export class MockRiotClient implements RiotClient {
     const [maps, agents] = await Promise.all([fetchMaps(), fetchAgents()]);
     const map = maps.find((candidate) => candidate.tacticalDescription) ?? maps[0];
     return {
+      matchId: DEMO_LIVE_MATCH_ID,
       phase: "ingame",
       mapId: map.mapUrl,
       players: Array.from({ length: DEMO_LOBBY_SIZE }, (_, index) => {
@@ -581,6 +585,10 @@ export class MockRiotClient implements RiotClient {
       kast: players.map((player, index) => ({ puuid: player.puuid, kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP })),
       duels: opponents.map((player, index) => ({ opponent: player.puuid, kills: 6 - index, deaths: 2 + (index % 3) })),
     };
+  }
+
+  async getRoundScore(): Promise<RoundScore> {
+    return DEMO_ROUND_SCORE;
   }
 
   async getCoachReport(): Promise<CoachReport> {

@@ -23,8 +23,10 @@ import {
   fetchSeasonsById,
 } from "../riot/content";
 import type { Agent } from "../riot/content";
+import { readEconomy } from "../riot/economy";
+import type { EconomyRead, RoundResult } from "../riot/economy";
 import { buildHints } from "../riot/hints";
-import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName } from "../riot/types";
+import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName, RoundScore } from "../riot/types";
 
 const LIVE_POLL_MS = 5000;
 const FORM_GAMES = 5;
@@ -172,6 +174,67 @@ function useLiveMatch() {
 type LiveMatchState = ReturnType<typeof useLiveMatch>;
 type LiveMatchData = NonNullable<LiveMatchState["data"]>;
 
+interface ScoreTrack {
+  firstKnownRound: number;
+  results: RoundResult[];
+  last: RoundScore;
+}
+
+const scoreTracks = new Map<string, ScoreTrack>();
+
+function trackScore(matchId: string, score: RoundScore): ScoreTrack {
+  const previous = scoreTracks.get(matchId);
+  const wins = previous ? score.ally - previous.last.ally : 0;
+  const losses = previous ? score.enemy - previous.last.enemy : 0;
+  const track: ScoreTrack =
+    !previous || wins < 0 || losses < 0
+      ? { firstKnownRound: score.ally + score.enemy, results: [], last: score }
+      : {
+          ...previous,
+          results: [...previous.results, ...Array<RoundResult>(wins).fill("won"), ...Array<RoundResult>(losses).fill("lost")],
+          last: score,
+        };
+  scoreTracks.set(matchId, track);
+  return track;
+}
+
+function describeCall(read: EconomyRead): string {
+  const theirs = `They likely have about ${formatNumber(read.enemyCredits)}`;
+  switch (read.call) {
+    case "pistol":
+      return "Pistol round.";
+    case "overtime":
+      return "Overtime: everyone gets 5000, full buy.";
+    case "full":
+      return `Full buy, you should have about ${formatNumber(read.allyCredits)}. ${theirs}.`;
+    case "eco":
+      return `Save this round and full buy the next. ${theirs}, a ${read.enemyBuy} buy, and forcing into it loses more than it wins.`;
+    case "force":
+      return `Force buy. ${theirs}, so they're on a ${read.enemyBuy} buy and a force has a real shot.`;
+  }
+}
+
+function NextRoundCard({ data }: { data: LiveMatchData }) {
+  const client = useRiotClient();
+  const score = useAsync(() => client.getRoundScore(), [client, data]);
+  const coach = useAsync(() => client.getCoachReport(), [client]);
+  const teamId = data.match.players.find((player) => player.puuid === client.puuid)?.teamId;
+  if (data.match.phase !== "ingame" || !teamId || (score.isLoading && !score.data)) return null;
+  if (!score.data)
+    return <p className="muted">Round score shows up when valdesk runs on the PC you play on, next to the Riot Client.</p>;
+  const track = trackScore(data.match.matchId, score.data);
+  const read = readEconomy(track.results, track.firstKnownRound, teamId, coach.data?.buys ?? []);
+  return (
+    <div className={read.call === "eco" ? "advice is-warning" : "advice"}>
+      <p className="muted">
+        {score.data.ally} : {score.data.enemy} · round {read.nextRound + 1} on {read.side}
+        {read.isRough ? " · rough money estimate, valdesk joined mid-half" : ""}
+      </p>
+      <p className="statement">{describeCall(read)}</p>
+    </div>
+  );
+}
+
 function HintsCard({ data }: { data: LiveMatchData }) {
   const client = useRiotClient();
   const { match, names, agentsById, mapName } = data;
@@ -228,6 +291,7 @@ function LiveMatchCard({ live }: { live: LiveMatchState }) {
               <p className="muted">
                 {data.match.phase === "pregame" ? "Agent select" : "In game"} · {data.mapName}
               </p>
+              <NextRoundCard data={data} />
               <HintsCard data={data} />
               <LiveTeam
                 title="Your team"

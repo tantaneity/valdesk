@@ -10,6 +10,7 @@ import type {
   MatchRounds,
   RoundStats,
   CoachReport,
+  RoundScore,
   Teammate,
   LiveMatch,
   MatchRow,
@@ -207,6 +208,20 @@ interface RawAlias {
   puuid: string;
 }
 
+const ALLY_SCORE_KEY = "partyOwnerMatchScoreAllyTeam";
+const ENEMY_SCORE_KEY = "partyOwnerMatchScoreEnemyTeam";
+
+function findNumber(value: unknown, key: string): number | null {
+  if (typeof value !== "object" || value === null) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record[key] === "number") return record[key];
+  for (const nested of Object.values(record)) {
+    const found = findNumber(nested, key);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 function request<T>(service: Service, method: Method, path: string, body?: unknown): Promise<T> {
   return invoke<T>("riot_request", { service, method, path, body: body ?? null });
 }
@@ -359,6 +374,7 @@ class LiveRiotClient implements RiotClient {
       const match = await request<RawCoreGameMatch>("glz", "GET", `/core-game/v1/matches/${coreGameId}`);
       const ownTeam = match.Players.find((player) => player.Subject === this.puuid)?.TeamID;
       return {
+        matchId: coreGameId,
         phase: "ingame",
         mapId: match.MapID,
         players: match.Players.map((player) => ({
@@ -375,6 +391,7 @@ class LiveRiotClient implements RiotClient {
     if (!pregameId) return null;
     const match = await request<RawPregameMatch>("glz", "GET", `/pregame/v1/matches/${pregameId}`);
     return {
+      matchId: pregameId,
       phase: "pregame",
       mapId: match.MapID,
       players: match.AllyTeam.Players.map((player) => ({
@@ -444,6 +461,15 @@ class LiveRiotClient implements RiotClient {
 
   getTeammates(puuid?: string): Promise<Teammate[]> {
     return invoke<Teammate[]>("get_teammates", { puuid: puuid ?? null });
+  }
+
+  async getRoundScore(): Promise<RoundScore | null> {
+    const encoded = await invoke<string | null>("get_own_presence");
+    if (!encoded) return null;
+    const presence: unknown = JSON.parse(atob(encoded));
+    const ally = findNumber(presence, ALLY_SCORE_KEY);
+    const enemy = findNumber(presence, ENEMY_SCORE_KEY);
+    return ally === null || enemy === null ? null : { ally, enemy };
   }
 
   getCoachReport(): Promise<CoachReport | null> {
