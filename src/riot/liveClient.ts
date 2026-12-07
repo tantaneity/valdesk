@@ -9,6 +9,7 @@ import type {
   Insights,
   MatchRounds,
   RoundStats,
+  CoachReport,
   Teammate,
   LiveMatch,
   MatchRow,
@@ -443,6 +444,10 @@ class LiveRiotClient implements RiotClient {
 
   getTeammates(puuid?: string): Promise<Teammate[]> {
     return invoke<Teammate[]>("get_teammates", { puuid: puuid ?? null });
+  }
+
+  getCoachReport(): Promise<CoachReport | null> {
+    return invoke<CoachReport | null>("get_coach_report", { puuid: null });
   }
 
   async findPlayer(gameName: string, tagLine: string): Promise<string | null> {

@@ -1828,3 +1828,65 @@ nav {
   height: 100%;
   object-fit: contain;
 }
+
+.coach-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.coach-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(72px, auto);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.coach-row strong {
+  font-weight: 500;
+  text-align: right;
+}
+
+.coach-note {
+  margin-top: 12px;
+  font-size: 13px;
+}
+
+.buy-table + .buy-table {
+  margin-top: 18px;
+}
+
+.buy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 52px 52px 150px;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.buy-row > :not(:first-child) {
+  text-align: right;
+}
+
+.buy-row strong {
+  font-weight: 500;
+}
+
+.buy-head {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.buy-head > :first-child {
+  color: var(--ink);
+  font-weight: 600;
+}

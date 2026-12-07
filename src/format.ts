@@ -49,3 +49,13 @@ const shortTime = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-di
 export function formatMatchDate(timestamp: number): string {
   return `${shortDate.format(timestamp)} ${shortTime.format(timestamp)}`;
 }
+
+export function formatSignedPercent(share: number): string {
+  const points = (share * PERCENT_SCALE).toFixed(1);
+  return share > 0 ? `+${points}%` : `${points}%`;
+}
+
+export function formatClock(milliseconds: number): string {
+  const totalSeconds = Math.floor(milliseconds / 1000);
+  return `${Math.floor(totalSeconds / SECONDS_PER_MINUTE)}:${String(totalSeconds % SECONDS_PER_MINUTE).padStart(2, "0")}`;
+}
