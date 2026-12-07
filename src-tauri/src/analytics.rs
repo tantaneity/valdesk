@@ -118,10 +118,10 @@ pub struct TiltReport {
     pub next_game: NextGame,
 }
 
-struct SplitMix64(u64);
+pub(crate) struct SplitMix64(pub(crate) u64);
 
 impl SplitMix64 {
-    fn next_u64(&mut self) -> u64 {
+    pub(crate) fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut mixed = self.0;
         mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -129,11 +129,11 @@ impl SplitMix64 {
         mixed ^ (mixed >> 31)
     }
 
-    fn next_unit(&mut self) -> f64 {
+    pub(crate) fn next_unit(&mut self) -> f64 {
         (self.next_u64() >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    fn next_index(&mut self, length: usize) -> usize {
+    pub(crate) fn next_index(&mut self, length: usize) -> usize {
         (self.next_u64() % length as u64) as usize
     }
 }
