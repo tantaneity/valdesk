@@ -3521,3 +3521,20 @@ th[data-tip] {
 .peak-rank .muted {
   font-size: 12px;
 }
+
+body {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+input,
+textarea,
+.selectable {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+img {
+  -webkit-user-drag: none;
+}
