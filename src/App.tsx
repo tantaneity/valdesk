@@ -233,7 +233,7 @@ function Account({ connection, onConnectionChange }: AccountProps) {
           <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
           <span className="account-name">
             {identity.data.gameName}
-            <span className="tag">#{identity.data.tagLine}</span>
+            {identity.data.tagLine && <span className="tag">#{identity.data.tagLine}</span>}
           </span>
         </>
       )}

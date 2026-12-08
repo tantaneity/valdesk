@@ -367,7 +367,7 @@ function MemberRow({ member }: { member: PartyMember }) {
       <div className="member-name">
         <span>
           {member.gameName}
-          <span className="tag">#{member.tagLine}</span>
+          {member.tagLine && <span className="tag">#{member.tagLine}</span>}
         </span>
         <small className={member.isReady ? "ready" : "not-ready"}>{member.isReady ? "Ready" : "Not ready"}</small>
       </div>

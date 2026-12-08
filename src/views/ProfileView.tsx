@@ -49,7 +49,7 @@ export function RankHero({ identity, latest }: RankHeroProps) {
           {identity?.gameName && (
             <p className="identity-name">
               {identity.gameName}
-              <span className="tag">#{identity.tagLine}</span>
+              {identity.tagLine && <span className="tag">#{identity.tagLine}</span>}
             </p>
           )}
           {title.data?.titleText && <p className="muted">{title.data.titleText}</p>}
