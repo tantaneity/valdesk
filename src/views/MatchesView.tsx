@@ -1,4 +1,4 @@
-import { AsyncContent, QueueName } from "../components/ui";
+import { AsyncContent, QueueName, TabSections } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -9,6 +9,10 @@ import type { MatchRow } from "../riot/types";
 const MATCH_LIMIT = 200;
 const SINGLE_ROUND = 1;
 export const NOT_APPLICABLE = "·";
+const HISTORY_TABS = [
+  { id: "history", label: "History" },
+  { id: "breakdown", label: "Maps & agents" },
+] as const;
 
 export const isRoundBased = (match: MatchRow) => match.roundsPlayed > SINGLE_ROUND;
 export const hasDamageData = (match: MatchRow) => isRoundBased(match) && match.damage > 0;
@@ -134,12 +138,18 @@ interface MatchLineProps {
 function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
   const roundBased = isRoundBased(match);
   return (
-    <tr className="clickable" onClick={onOpen}>
+    <tr className={match.won ? "clickable is-win" : "clickable is-loss"} onClick={onOpen}>
       <td>
-        {formatMatchDate(match.startedAt)}
-        <div className="muted"><QueueName queueId={match.queueId} /></div>
+        <span className="history-map">
+          {map && <img src={map.listViewIcon} alt="" />}
+          <span>
+            <strong>{map?.displayName ?? "Unknown"}</strong>
+            <small className="muted">
+              {formatMatchDate(match.startedAt)} · <QueueName queueId={match.queueId} />
+            </small>
+          </span>
+        </span>
       </td>
-      <td className="map-cell">{map?.displayName ?? "Unknown"}</td>
       <td>
         <span className="agent-cell">
           {agent && <img src={agent.displayIconSmall} alt="" />}
@@ -147,8 +157,9 @@ function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
         </span>
       </td>
       <td>
-        <span className={match.won ? "result-mark win" : "result-mark"} />
-        {roundBased ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost"}
+        <span className={match.won ? "history-score gain" : "history-score drop"}>
+          {roundBased ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost"}
+        </span>
       </td>
       <td>
         {match.kills} / {match.deaths} / {match.assists}
@@ -168,7 +179,6 @@ interface RankedOverviewProps {
 }
 
 function RankedOverview({ matches, mapsByUrl, agentsById }: RankedOverviewProps) {
-  if (matches.length === 0) return null;
   const byMap = [...groupMatches(matches, (match) => match.mapId)].map(([mapId, group]) => ({
     key: mapId,
     label: mapsByUrl.get(mapId)?.displayName ?? "Unknown",
@@ -182,13 +192,14 @@ function RankedOverview({ matches, mapsByUrl, agentsById }: RankedOverviewProps)
     matches: group,
   }));
   return (
-    <>
-      <SummaryStrip matches={matches} />
-      <div className="columns breakdowns">
+    <div className="columns">
+      <section className="card">
         <Breakdown title="Map" rows={byMap} />
+      </section>
+      <section className="card">
         <Breakdown title="Agent" rows={byAgent} />
-      </div>
-    </>
+      </section>
+    </div>
   );
 }
 
@@ -203,46 +214,50 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
 
   return (
     <AsyncContent state={matches} skeletonRows={6}>
-      {([rows, mapsByUrl, agentsById]) =>
-        rows.length === 0 ? (
+      {([rows, mapsByUrl, agentsById]) => {
+        const ranked = rows.filter((match) => match.queueId === COMPETITIVE_QUEUE);
+        return rows.length === 0 ? (
           <p className="empty-note">{emptyNote}</p>
         ) : (
-          <>
-            <RankedOverview
-              matches={rows.filter((match) => match.queueId === COMPETITIVE_QUEUE)}
-              mapsByUrl={mapsByUrl}
-              agentsById={agentsById}
-            />
-            <table className="match-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Map</th>
-                  <th>Agent</th>
-                  <th>Score</th>
-                  <th>K / D / A</th>
-                  <th>ACS</th>
-                  <th>ADR</th>
-                  <th>HS</th>
-                  <th>FK / FD</th>
-                  <th>RR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((match) => (
-                  <MatchLine
-                    key={match.matchId}
-                    match={match}
-                    map={mapsByUrl.get(match.mapId)}
-                    agent={agentsById.get(match.agentId)}
-                    onOpen={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: puuid })}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </>
-        )
-      }
+          <div className="stack">
+            {ranked.length > 0 && <SummaryStrip matches={ranked} />}
+            <TabSections options={ranked.length > 0 ? HISTORY_TABS : HISTORY_TABS.slice(0, 1)}>
+              {(tab) =>
+                tab === "breakdown" ? (
+                  <RankedOverview matches={ranked} mapsByUrl={mapsByUrl} agentsById={agentsById} />
+                ) : (
+                  <table className="match-table history-table">
+                    <thead>
+                      <tr>
+                        <th>Map</th>
+                        <th>Agent</th>
+                        <th>Score</th>
+                        <th>K / D / A</th>
+                        <th>ACS</th>
+                        <th>ADR</th>
+                        <th>HS</th>
+                        <th>FK / FD</th>
+                        <th>RR</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((match) => (
+                        <MatchLine
+                          key={match.matchId}
+                          match={match}
+                          map={mapsByUrl.get(match.mapId)}
+                          agent={agentsById.get(match.agentId)}
+                          onOpen={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: puuid })}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              }
+            </TabSections>
+          </div>
+        );
+      }}
     </AsyncContent>
   );
 }

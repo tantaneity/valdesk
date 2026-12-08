@@ -3011,3 +3011,72 @@ nav {
 .legend .swatch-hollow {
   border-radius: 50%;
 }
+
+.history-table {
+  border-collapse: separate;
+  border-spacing: 0 6px;
+}
+
+.history-table th {
+  padding-left: 14px;
+  border: 0;
+}
+
+.history-table td {
+  padding: 8px 14px 8px 0;
+  background: var(--paper-raised);
+  border: 0;
+  transition: background 0.15s ease;
+}
+
+.history-table td:first-child {
+  padding-left: 0;
+  border-radius: 8px 0 0 8px;
+  box-shadow: inset 3px 0 0 var(--drop);
+}
+
+.history-table tr.is-win td:first-child {
+  box-shadow: inset 3px 0 0 var(--gain);
+}
+
+.history-table td:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.history-table tbody tr {
+  animation: rise 0.35s var(--ease-out) both;
+}
+
+
+.history-table tr.clickable:hover td {
+  background: var(--paper-hover);
+}
+
+.history-map {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.history-map img {
+  width: 92px;
+  height: 46px;
+  object-fit: cover;
+  border-radius: 8px 0 0 8px;
+  margin-left: 3px;
+  mask-image: linear-gradient(90deg, black 55%, transparent);
+}
+
+.history-map > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.history-map strong {
+  font-weight: 600;
+}
+
+.history-score {
+  font-size: 16px;
+  font-weight: 700;
+}
