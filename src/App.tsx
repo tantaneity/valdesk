@@ -57,7 +57,17 @@ const SIGNED_OUT_REASON = "Signed out";
 const FIRST_RANKED_TIER = 3;
 const TIER_COLOR_HEX_LENGTH = 6;
 const ACCENT_PROPERTY = "--accent";
+const ACCENT_STORAGE_KEY = "valdesk.accent";
+
+export function applyStoredAccent() {
+  const stored = localStorage.getItem(ACCENT_STORAGE_KEY);
+  if (stored) document.documentElement.style.setProperty(ACCENT_PROPERTY, stored);
+}
 const DETAIL_TITLES: Record<Detail["kind"], string> = { match: "Match", player: "Player" };
+
+function detailKey(detail: Detail): string {
+  return detail.kind === "match" ? `${detail.matchId}:${detail.focusPuuid}` : detail.puuid;
+}
 
 function DetailView({ detail }: { detail: Detail }) {
   return detail.kind === "match" ? (
@@ -76,7 +86,7 @@ function withViewTransition(update: () => void) {
   document.startViewTransition(() => flushSync(update));
 }
 
-function RankAccent() {
+function RankAccent({ onSettled }: { onSettled: () => void }) {
   const client = useRiotClient();
   const rankColor = useAsync(async () => {
     const [history, tiers] = await Promise.all([client.getRankedHistory(), fetchCompetitiveTiers()]);
@@ -86,12 +96,44 @@ function RankAccent() {
   }, [client]);
 
   useEffect(() => {
+    if (rankColor.isLoading) return;
+    if (rankColor.error) {
+      onSettled();
+      return;
+    }
     const root = document.documentElement.style;
-    if (rankColor.data) root.setProperty(ACCENT_PROPERTY, rankColor.data);
-    else root.removeProperty(ACCENT_PROPERTY);
-  }, [rankColor.data]);
+    if (rankColor.data) {
+      root.setProperty(ACCENT_PROPERTY, rankColor.data);
+      localStorage.setItem(ACCENT_STORAGE_KEY, rankColor.data);
+    } else {
+      root.removeProperty(ACCENT_PROPERTY);
+      localStorage.removeItem(ACCENT_STORAGE_KEY);
+    }
+    onSettled();
+  }, [rankColor.data, rankColor.error, rankColor.isLoading]);
 
   return null;
+}
+
+function KeptView({ isActive, children }: { isActive: boolean; children: ReactNode }) {
+  return (
+    <div className={isActive ? "kept-view" : "kept-view is-parked"} aria-hidden={!isActive} inert={!isActive}>
+      {children}
+    </div>
+  );
+}
+
+function Splash({ isDone }: { isDone: boolean }) {
+  return (
+    <div className={isDone ? "splash is-done" : "splash"} aria-hidden={isDone}>
+      <div className="wordmark splash-mark">
+        valdesk<span>.</span>
+      </div>
+      <div className="splash-track">
+        <span />
+      </div>
+    </div>
+  );
 }
 
 function demoConnection(reason: string): Connection {
@@ -218,6 +260,8 @@ export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [routeId, setRouteId] = useState<RouteId>("live");
   const [details, setDetails] = useState<Detail[]>([]);
+  const [visitedRoutes, setVisitedRoutes] = useState<RouteId[]>(["live"]);
+  const [isAccentReady, setIsAccentReady] = useState(false);
   const navigator = {
     open: (detail: Detail) => withViewTransition(() => setDetails((stack) => [...stack, detail])),
     back: () => withViewTransition(() => setDetails((stack) => stack.slice(0, -1))),
@@ -239,7 +283,6 @@ export default function App() {
   }, []);
 
   const route = ROUTES.find((candidate) => candidate.id === routeId) ?? ROUTES[0];
-  const ActiveView = route.view;
   const detail = details[details.length - 1] as Detail | undefined;
 
   return (
@@ -247,7 +290,8 @@ export default function App() {
       <SyncContext.Provider value={sync}>
         <NavigatorContext.Provider value={navigator}>
         <div className="app">
-          {connection && <RankAccent />}
+          <Splash isDone={connection !== null && isAccentReady} />
+          {connection && <RankAccent onSettled={() => setIsAccentReady(true)} />}
           <aside className="sidebar">
             <div className="wordmark">
               valdesk<span>.</span>
@@ -261,6 +305,7 @@ export default function App() {
                   onClick={() =>
                     withViewTransition(() => {
                       setRouteId(candidate.id);
+                      setVisitedRoutes((visited) => (visited.includes(candidate.id) ? visited : [...visited, candidate.id]));
                       setDetails([]);
                     })
                   }
@@ -284,7 +329,18 @@ export default function App() {
                 </button>
               )}
             </div>
-            {connection && (detail ? <DetailView key={details.length} detail={detail} /> : <ActiveView />)}
+            {connection &&
+              ROUTES.filter((candidate) => visitedRoutes.includes(candidate.id)).map((candidate) => (
+                <KeptView key={candidate.id} isActive={!detail && candidate.id === routeId}>
+                  <candidate.view />
+                </KeptView>
+              ))}
+            {connection &&
+              details.map((entry, index) => (
+                <KeptView key={`${index}:${detailKey(entry)}`} isActive={index === details.length - 1}>
+                  <DetailView detail={entry} />
+                </KeptView>
+              ))}
           </main>
         </div>
         </NavigatorContext.Provider>
