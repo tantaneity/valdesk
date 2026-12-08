@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import { AsyncContent, Card } from "../components/ui";
 import { formatClock, formatDecimal, formatNumber, formatPercent, formatSignedPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -86,11 +88,20 @@ function BuyRow({ advice }: { advice: BuyAdvice }) {
     <div className="buy-row">
       <span>{ENEMY_BUY_LABELS[advice.enemyBuy]}</span>
       {advice.options.map((option) => (
-        <span key={option.buy} title={BUY_LABELS[option.buy]}>
+        <span
+          key={option.buy}
+          className="heat"
+          title={BUY_LABELS[option.buy]}
+          style={{ "--heat": formatPercent(option.winProbability) } as CSSProperties}
+        >
           {formatPercent(option.winProbability)}
         </span>
       ))}
-      <strong>{shouldSave ? "Save, then buy" : "Force"}</strong>
+      <strong>
+        <span className={shouldSave ? "verdict verdict-save" : "verdict verdict-force"}>
+          {shouldSave ? "Save, then buy" : "Force"}
+        </span>
+      </strong>
     </div>
   );
 }

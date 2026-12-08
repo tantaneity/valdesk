@@ -3173,3 +3173,28 @@ nav {
 .identity-rank .rank-name {
   white-space: nowrap;
 }
+
+.buy-row .heat {
+  padding: 5px 0;
+  text-align: center;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--gain) calc(var(--heat) * 0.55), var(--paper-sunk));
+}
+
+.verdict {
+  display: inline-block;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 999px;
+}
+
+.verdict-force {
+  color: var(--drop);
+  background: var(--drop-soft);
+}
+
+.verdict-save {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
