@@ -1,8 +1,11 @@
-import { AsyncContent, Card, QueueName, RankBadge, RankName } from "../components/ui";
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import { AsyncContent, Card, Legend, QueueName, RankBadge, RankName, Tabs } from "../components/ui";
 import { formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
-import type { Agent } from "../riot/content";
+import type { Agent, GameMap } from "../riot/content";
 import type { Buy, Duel, MatchRow, PlayerName, RoundFacts } from "../riot/types";
 import { EconomyChart } from "./EconomyChart";
 import { NOT_APPLICABLE, StatCells } from "./MatchesView";
@@ -15,6 +18,23 @@ const RESULT_LABELS: Record<string, string> = {
   "": "Time",
 };
 const BUY_LABELS: Record<Buy, string> = { pistol: "P", eco: "E", half: "H", full: "F" };
+const ROUND_LEGEND = [
+  { swatch: "won", label: "Round won" },
+  { swatch: "kill", label: "Kill" },
+  { swatch: "death", label: "Death, faded if traded" },
+  { swatch: "text", label: "P E H F: team buy, then enemy buy" },
+] as const;
+const DUEL_LEGEND = [
+  { swatch: "ink", label: "Kills on them" },
+  { swatch: "drop", label: "Deaths to them" },
+] as const;
+const MATCH_TABS = [
+  { id: "scoreboard", label: "Scoreboard" },
+  { id: "rounds", label: "Rounds" },
+  { id: "economy", label: "Economy" },
+  { id: "duels", label: "Duels" },
+] as const;
+type MatchTab = (typeof MATCH_TABS)[number]["id"];
 const BUY_NAMES: Record<Buy, string> = { pistol: "pistol", eco: "eco", half: "half buy", full: "full buy" };
 
 function describeRound(round: RoundFacts): string {
@@ -49,7 +69,7 @@ function RoundCell({ round }: { round: RoundFacts }) {
   );
 }
 
-function RoundTimeline({ rounds, isOwn }: { rounds: RoundFacts[]; isOwn: boolean }) {
+function RoundTimeline({ rounds }: { rounds: RoundFacts[] }) {
   if (rounds.length === 0) return null;
   const halves = Array.from({ length: Math.ceil(rounds.length / REGULATION_HALF) }, (_, index) =>
     rounds.slice(index * REGULATION_HALF, (index + 1) * REGULATION_HALF),
@@ -68,11 +88,7 @@ function RoundTimeline({ rounds, isOwn }: { rounds: RoundFacts[]; isOwn: boolean
           </div>
         ))}
       </div>
-      <p className="muted round-legend">
-        Filled rounds were won by {isOwn ? "your" : "their"} team. Dots are {isOwn ? "your" : "their"} kills, × a
-        death (faded if traded). The letters are the team buy against the enemy buy: pistol, eco, half, full. Hover
-        a round for the details.
-      </p>
+      <Legend items={ROUND_LEGEND} />
     </Card>
   );
 }
@@ -138,7 +154,7 @@ function DuelsCard({ duels, players, names, agentsById }: DuelsCardProps) {
           );
         })}
       </div>
-      <p className="muted round-legend">Kills on each opponent against deaths to them. Red bar grows left with deaths.</p>
+      <Legend items={DUEL_LEGEND} />
     </Card>
   );
 }
@@ -205,6 +221,63 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuu
   );
 }
 
+interface MatchHeroProps {
+  focus: MatchRow;
+  map: GameMap | undefined;
+  agent: Agent | undefined;
+  isOwn: boolean;
+}
+
+function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
+  const isDraw = focus.roundsWon === focus.roundsLost;
+  const outcome = isDraw ? "Draw" : focus.won ? "Victory" : "Defeat";
+  return (
+    <section className={`hero match-hero ${isDraw ? "call-pistol" : focus.won ? "call-full" : "call-force"}`}>
+      {map && <img className="hero-map" src={map.splash} alt="" />}
+      <div className="hero-content">
+        <div className="hero-meta">
+          <span>{map?.displayName ?? "Unknown map"}</span>
+          <span className="muted">·</span>
+          <QueueName queueId={focus.queueId} />
+          <span className="muted">· {formatMatchDate(focus.startedAt)}</span>
+        </div>
+        <div className="live-call">
+          <div className="live-score">
+            <b className="gain">{focus.roundsWon}</b>
+            <i>:</i>
+            <b className="drop">{focus.roundsLost}</b>
+          </div>
+          <div className="live-call-text">
+            <span className="label">{isOwn ? "Your game" : "Their game"}</span>
+            <strong>{outcome}</strong>
+            <p className="match-hero-line">
+              {agent && <img src={agent.displayIconSmall} alt={agent.displayName} />}
+              <span>
+                {agent?.displayName ?? "Unknown agent"} · {focus.kills} / {focus.deaths} / {focus.assists}
+              </span>
+              {focus.rrEarned !== null && (
+                <span className={focus.rrEarned >= 0 ? "gain" : "drop"}>{formatSigned(focus.rrEarned)} RR</span>
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MatchTabs({ tabs, children }: { tabs: readonly { id: MatchTab; label: string }[]; children: (tab: MatchTab) => ReactNode }) {
+  const [active, setActive] = useState<MatchTab>("scoreboard");
+  return (
+    <>
+      <Tabs options={tabs} active={active} onChange={setActive} />
+      <div className="stack tab-panel" key={active}>
+        {children(active)}
+      </div>
+    </>
+  );
+}
+
 function splitTeams(players: MatchRow[], focusPuuid: string): MatchRow[][] {
   const focusTeam = players.find((player) => player.puuid === focusPuuid)?.teamId;
   const teams = new Map<string, MatchRow[]>();
@@ -238,30 +311,36 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
         const kastByPuuid = new Map(
           first.roundsPlayed > 1 ? rounds.kast.map((entry) => [entry.puuid, entry.kast] as const) : [],
         );
+        const focus = players.find((player) => player.puuid === focusPuuid) ?? first;
+        const hasRounds = first.roundsPlayed > 1;
+        const tabs = MATCH_TABS.filter((tab) => tab.id === "scoreboard" || (hasRounds && (tab.id !== "duels" || rounds.duels.length > 0)));
         return (
           <div className="stack">
-            <p className="match-heading">
-              <strong>{mapsByUrl.get(first.mapId)?.displayName ?? "Unknown map"}</strong>
-              <span className="muted">
-                <QueueName queueId={first.queueId} /> · {formatMatchDate(first.startedAt)}
-              </span>
-            </p>
-            {first.roundsPlayed > 1 && <RoundTimeline rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}
-            {first.roundsPlayed > 1 && <EconomyChart rounds={rounds.rounds} isOwn={focusPuuid === client.puuid} />}
-            {splitTeams(players, focusPuuid).map((team) => (
-              <TeamTable
-                key={team[0].teamId}
-                players={team}
-                names={names}
-                agentsById={agentsById}
-                focusPuuid={focusPuuid}
-                ownPuuid={client.puuid}
-                kastByPuuid={kastByPuuid}
-              />
-            ))}
-            {rounds.duels.length > 0 && first.roundsPlayed > 1 && (
-              <DuelsCard duels={rounds.duels} players={players} names={names} agentsById={agentsById} />
-            )}
+            <MatchHero
+              focus={focus}
+              map={mapsByUrl.get(first.mapId)}
+              agent={agentsById.get(focus.agentId)}
+              isOwn={focusPuuid === client.puuid}
+            />
+            <MatchTabs tabs={tabs}>
+              {(tab) => {
+                if (tab === "rounds") return <RoundTimeline rounds={rounds.rounds} />;
+                if (tab === "economy") return <EconomyChart rounds={rounds.rounds} />;
+                if (tab === "duels")
+                  return <DuelsCard duels={rounds.duels} players={players} names={names} agentsById={agentsById} />;
+                return splitTeams(players, focusPuuid).map((team) => (
+                  <TeamTable
+                    key={team[0].teamId}
+                    players={team}
+                    names={names}
+                    agentsById={agentsById}
+                    focusPuuid={focusPuuid}
+                    ownPuuid={client.puuid}
+                    kastByPuuid={kastByPuuid}
+                  />
+                ));
+              }}
+            </MatchTabs>
           </div>
         );
       }}

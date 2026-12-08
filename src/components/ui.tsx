@@ -170,3 +170,50 @@ export function ProgressBar({ value, max }: { value: number; max: number }) {
     </div>
   );
 }
+
+export interface TabOption<T extends string> {
+  id: T;
+  label: string;
+}
+
+interface TabsProps<T extends string> {
+  options: readonly TabOption<T>[];
+  active: T;
+  onChange: (id: T) => void;
+}
+
+export function Tabs<T extends string>({ options, active, onChange }: TabsProps<T>) {
+  return (
+    <div className="tabs" role="tablist">
+      {options.map((option) => (
+        <button
+          key={option.id}
+          role="tab"
+          aria-selected={option.id === active}
+          className={option.id === active ? "tab active" : "tab"}
+          onClick={() => onChange(option.id)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface LegendItem {
+  swatch: string;
+  label: string;
+}
+
+export function Legend({ items }: { items: readonly LegendItem[] }) {
+  return (
+    <ul className="legend">
+      {items.map((item) => (
+        <li key={item.label}>
+          <i className={`swatch-${item.swatch}`} />
+          {item.label}
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -235,10 +235,10 @@ function LiveHero({ data }: { data: LiveMatchData }) {
   const { call, isMissing } = useRoundCall(data);
   const phase = data.match.phase === "pregame" ? "Agent select" : "In game";
   return (
-    <section className={`live-hero${call ? ` call-${call.read.call}` : ""}`}>
-      {data.mapSplash && <img className="live-hero-map" src={data.mapSplash} alt="" />}
-      <div className="live-hero-content">
-        <div className="live-hero-meta">
+    <section className={`hero${call ? ` call-${call.read.call}` : ""}`}>
+      {data.mapSplash && <img className="hero-map" src={data.mapSplash} alt="" />}
+      <div className="hero-content">
+        <div className="hero-meta">
           <span className="live-dot" />
           <span>{phase}</span>
           <span className="muted">·</span>
@@ -264,7 +264,7 @@ function LiveHero({ data }: { data: LiveMatchData }) {
             </div>
           </div>
         ) : (
-          <p className="live-hero-note">
+          <p className="hero-note">
             {isMissing
               ? "Round score shows up when valdesk runs on the PC you play on, next to the Riot Client."
               : data.match.phase === "pregame"
@@ -325,17 +325,17 @@ function HintsCard({ data }: { data: LiveMatchData }) {
 
 function LiveMatchSection({ live }: { live: LiveMatchState }) {
   if (live.error) return <p className="error-text">{live.error}</p>;
-  if (!live.hasResult) return <div className="live-hero live-hero-loading skeleton" />;
+  if (!live.hasResult) return <div className="hero hero-loading skeleton" />;
   const data = live.data;
   if (!data)
     return (
-      <section className="live-hero is-idle">
-        <div className="live-hero-content">
-          <div className="live-hero-meta">
+      <section className="hero is-idle">
+        <div className="hero-content">
+          <div className="hero-meta">
             <span className="live-dot" />
             <span>Not in a match</span>
           </div>
-          <p className="live-hero-note">Your lobby shows up here from agent select on.</p>
+          <p className="hero-note">Your lobby shows up here from agent select on.</p>
         </div>
       </section>
     );

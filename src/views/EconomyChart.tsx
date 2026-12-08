@@ -1,4 +1,4 @@
-import { Card } from "../components/ui";
+import { Card, Legend } from "../components/ui";
 import { formatNumber } from "../format";
 import type { RoundFacts, TeamEconomy } from "../riot/types";
 
@@ -20,7 +20,14 @@ function describeEconomy(round: RoundFacts): string {
   );
 }
 
-export function EconomyChart({ rounds, isOwn }: { rounds: RoundFacts[]; isOwn: boolean }) {
+const ECONOMY_LEGEND = [
+  { swatch: "gain", label: "Team loadout" },
+  { swatch: "gain-faint", label: "Team bank" },
+  { swatch: "drop", label: "Enemy loadout" },
+  { swatch: "drop-faint", label: "Enemy bank" },
+] as const;
+
+export function EconomyChart({ rounds }: { rounds: RoundFacts[] }) {
   const peak = Math.max(...rounds.flatMap((round) => [stackOf(round.teamEconomy), stackOf(round.enemyEconomy)]));
   if (rounds.length === 0 || peak === 0) return null;
   const scaleMax = Math.ceil(peak / SCALE_STEP) * SCALE_STEP;
@@ -60,11 +67,7 @@ export function EconomyChart({ rounds, isOwn }: { rounds: RoundFacts[]; isOwn: b
             );
           })}
         </svg>
-        <figcaption className="muted">
-          Average per player. {isOwn ? "Your" : "Their"} team above the line, the enemy below. Solid is what they carried
-          into the round, light is the money left in the bank. Underlined numbers are rounds {isOwn ? "your" : "their"}{" "}
-          team won.
-        </figcaption>
+        <Legend items={ECONOMY_LEGEND} />
       </figure>
     </Card>
   );
