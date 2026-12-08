@@ -1,4 +1,4 @@
-import { AsyncContent, Card, IconButton, PlayerBanner, RankBadge, RankName } from "../components/ui";
+import { AsyncContent, Card, IconButton, PlayerBanner, PlayerCardArt, RankBadge, RankName } from "../components/ui";
 import { RankProgressCard, SessionCard } from "./SessionCards";
 import { formatDecimal, formatPercent, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -18,6 +18,7 @@ import type {
 const RR_PER_TIER = 100;
 const LOW_BUCKET_MARGIN = 0.05;
 const ACT_PREFIX = /^ACT/;
+const MMR_TONES: Record<MmrEstimate["verdict"], string> = { above: "gain", near: "", below: "drop" };
 const MMR_STATEMENTS: Record<MmrEstimate["verdict"], [string, string, string]> = {
   above: ["Your hidden MMR sits ", "above", " your rank. Ranks come quicker from here."],
   near: ["Your hidden MMR is ", "right at", " your rank. Steady climb, no shortcuts."],
@@ -109,7 +110,7 @@ function ForecastCard({ mmr }: { mmr: MmrEstimate | null }) {
     <Card title={`Forecast · last ${mmr.gamesUsed} games`}>
       <p className="statement">
         {before}
-        <em>{emphasis}</em>
+        <em className={MMR_TONES[mmr.verdict]}>{emphasis}</em>
         {after}
       </p>
       <div className="figures">
@@ -186,7 +187,7 @@ function TiltCard({ tilt }: { tilt: TiltReport | null }) {
     <Card title="Tilt check">
       <div className={nextGame.shouldTakeBreak ? "advice is-warning" : "advice"}>
         <p className="statement">
-          Next game: <em>{formatPercent(nextGame.winProbability)}</em> to win
+          Next game: <em className={nextGame.shouldTakeBreak ? "drop" : "gain"}>{formatPercent(nextGame.winProbability)}</em> to win
         </p>
         <p className="muted">
           {describeSituation(tilt)}. {nextGame.shouldTakeBreak ? "Below" : "Close to"} your usual{" "}
@@ -298,13 +299,19 @@ export function ProfileView() {
   return (
     <AsyncContent state={profile} skeletonRows={4}>
       {([identity, history, mapsByUrl]) => (
+        <div className="stack">
+          <section className="card profile-hero">
+            <div className="profile-hero-bg">
+              <PlayerCardArt cardId={identity.playerCardId} variant="wideArt" />
+            </div>
+            <RankHero identity={identity} latest={history[0]} />
+            <SessionCard />
+          </section>
         <div className="columns columns-wide-left">
           <div className="column">
-            <RankHero identity={identity} latest={history[0]} />
             <AsyncContent state={insights}>{(data) => <InsightCards insights={data} />}</AsyncContent>
           </div>
           <div className="column">
-            <SessionCard />
             <Card title="Recent ranked" action={<IconButton icon="refresh" label="Refresh" onClick={profile.reload} />}>
               <div className="form-strip">
                 {history.map((match) => (
@@ -328,6 +335,7 @@ export function ProfileView() {
             </Card>
             <SeasonsCard puuid={client.puuid} />
           </div>
+        </div>
         </div>
       )}
     </AsyncContent>
