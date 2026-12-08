@@ -1,11 +1,12 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import type { ReactNode } from "react";
 
 import "./App.css";
 import { PlayerSearch } from "./components/PlayerSearch";
-import { PlayerCardArt } from "./components/ui";
+import { Icon, PlayerCardArt } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SUPPORT_URL } from "./constants";
 import {
@@ -18,6 +19,7 @@ import {
   useSync,
 } from "./hooks";
 import type { Detail } from "./hooks";
+import { fetchCompetitiveTiers } from "./riot/content";
 import { connectLiveClient, signInWithRiot, signOutFromRiot } from "./riot/liveClient";
 import type { LiveConnection } from "./riot/liveClient";
 import { MockRiotClient } from "./riot/mockClient";
@@ -52,7 +54,9 @@ interface Connection {
 
 const BROWSER_PREVIEW_REASON = "Browser preview";
 const SIGNED_OUT_REASON = "Signed out";
-const ROUTE_NUMBER_WIDTH = 2;
+const FIRST_RANKED_TIER = 3;
+const TIER_COLOR_HEX_LENGTH = 6;
+const ACCENT_PROPERTY = "--accent";
 const DETAIL_TITLES: Record<Detail["kind"], string> = { match: "Match", player: "Player" };
 
 function DetailView({ detail }: { detail: Detail }) {
@@ -61,6 +65,33 @@ function DetailView({ detail }: { detail: Detail }) {
   ) : (
     <PlayerView puuid={detail.puuid} />
   );
+}
+
+function withViewTransition(update: () => void) {
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!document.startViewTransition || prefersReducedMotion) {
+    update();
+    return;
+  }
+  document.startViewTransition(() => flushSync(update));
+}
+
+function RankAccent() {
+  const client = useRiotClient();
+  const rankColor = useAsync(async () => {
+    const [history, tiers] = await Promise.all([client.getRankedHistory(), fetchCompetitiveTiers()]);
+    const tier = history[0]?.tierAfter ?? 0;
+    const color = tiers.get(tier)?.color;
+    return tier >= FIRST_RANKED_TIER && color ? `#${color.slice(0, TIER_COLOR_HEX_LENGTH)}` : null;
+  }, [client]);
+
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (rankColor.data) root.setProperty(ACCENT_PROPERTY, rankColor.data);
+    else root.removeProperty(ACCENT_PROPERTY);
+  }, [rankColor.data]);
+
+  return null;
 }
 
 function demoConnection(reason: string): Connection {
@@ -127,11 +158,11 @@ function Account({ connection, onConnectionChange }: AccountProps) {
       )}
       {identity.data && (
         <>
-          <span>
+          <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
+          <span className="account-name">
             {identity.data.gameName}
             <span className="tag">#{identity.data.tagLine}</span>
           </span>
-          <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
         </>
       )}
       {connection.isWebLogin && (
@@ -188,8 +219,8 @@ export default function App() {
   const [routeId, setRouteId] = useState<RouteId>("live");
   const [details, setDetails] = useState<Detail[]>([]);
   const navigator = {
-    open: (detail: Detail) => setDetails((stack) => [...stack, detail]),
-    back: () => setDetails((stack) => stack.slice(0, -1)),
+    open: (detail: Detail) => withViewTransition(() => setDetails((stack) => [...stack, detail])),
+    back: () => withViewTransition(() => setDetails((stack) => stack.slice(0, -1))),
   };
   const sync = useMatchSync(connection?.client ?? null);
 
@@ -216,42 +247,45 @@ export default function App() {
       <SyncContext.Provider value={sync}>
         <NavigatorContext.Provider value={navigator}>
         <div className="app">
-          <header className="masthead">
-            <div className="masthead-start">
-              <div className="wordmark">
-                valdesk<span>.</span>
-              </div>
-              {connection && <PlayerSearch />}
+          {connection && <RankAccent />}
+          <aside className="sidebar">
+            <div className="wordmark">
+              valdesk<span>.</span>
             </div>
+            {connection && <PlayerSearch />}
             <nav>
-              {ROUTES.map((candidate, index) => (
+              {ROUTES.map((candidate) => (
                 <button
                   key={candidate.id}
                   className={candidate.id === routeId ? "nav-item active" : "nav-item"}
-                  onClick={() => {
-                    setRouteId(candidate.id);
-                    setDetails([]);
-                  }}
+                  onClick={() =>
+                    withViewTransition(() => {
+                      setRouteId(candidate.id);
+                      setDetails([]);
+                    })
+                  }
                 >
-                  <b>{String(index + 1).padStart(ROUTE_NUMBER_WIDTH, "0")}</b>
+                  <Icon name={candidate.id} />
                   {candidate.label}
                 </button>
               ))}
             </nav>
-            {connection && <Account connection={connection} onConnectionChange={setConnection} />}
-          </header>
+            <div className="sidebar-foot">
+              {connection && <StatusBar />}
+              {connection && <Account connection={connection} onConnectionChange={setConnection} />}
+            </div>
+          </aside>
           <main className="page">
             <div className="page-title">
               <h1>{detail ? DETAIL_TITLES[detail.kind] : route.label}</h1>
               {detail && (
-                <button className="text-button" onClick={navigator.back}>
+                <button className="button" onClick={navigator.back}>
                   ← Back
                 </button>
               )}
             </div>
             {connection && (detail ? <DetailView key={details.length} detail={detail} /> : <ActiveView />)}
           </main>
-          {connection && <StatusBar />}
         </div>
         </NavigatorContext.Provider>
       </SyncContext.Provider>

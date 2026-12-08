@@ -16,6 +16,14 @@ const ICON_PATHS = {
   refresh: "M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4",
   play: "M8 5.5v13l11-6.5z",
   stop: "M7 7h10v10H7z",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4.2-4.2",
+  live: "M3 12h4l2.5-6 5 12 2.5-6h4",
+  profile: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20a7.5 7.5 0 0 1 15 0",
+  matches: "M5 6h14M5 12h14M5 18h9",
+  stats: "M5 20v-8M12 20V4M19 20v-11",
+  coach: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 12h.01",
+  loadout: "M12 3v5M12 16v5M3 12h5M16 12h5M12 12h.01",
+  store: "M5 8h14l-1.2 12H6.2zM9 8a3 3 0 0 1 6 0",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

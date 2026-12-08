@@ -31,6 +31,7 @@ import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName, RoundScore
 const LIVE_POLL_MS = 5000;
 const FORM_GAMES = 5;
 const HINT_MATCH_LIMIT = 500;
+const LIST_STAGGER_MS = 40;
 
 async function loadSnapshot(client: RiotClient, puuid: string) {
   const [history, seasons, seasonsById] = await Promise.all([
@@ -61,41 +62,33 @@ function PlayerSnapshot({ puuid }: { puuid: string }) {
   const client = useRiotClient();
   const snapshot = useAsync(() => fetchSnapshot(client, puuid), [client, puuid]);
 
-  if (snapshot.error)
-    return (
-      <td colSpan={4} className="error-text">
-        {snapshot.error}
-      </td>
-    );
-  if (!snapshot.data)
-    return (
-      <td colSpan={4} className="muted">
-        Loading…
-      </td>
-    );
+  if (snapshot.error) return <span className="error-text">{snapshot.error}</span>;
+  if (!snapshot.data) return <span className="skeleton skeleton-inline" />;
   const { latest, form, currentAct, peakTier } = snapshot.data;
+  const tier = latest?.tierAfter ?? 0;
   return (
-    <>
-      <td>
-        <span className="agent-cell">
-          <RankBadge tier={latest?.tierAfter ?? 0} size="small" />
-          <RankName tier={latest?.tierAfter ?? 0} />
-          {latest && <span className="muted">{latest.rankedRatingAfter} RR</span>}
-        </span>
-      </td>
-      <td>
-        <span className="agent-cell">
+    <div className="live-rank">
+      {peakTier > tier && (
+        <span className="peak-badge" title="Peak act rank">
           <RankBadge tier={peakTier} size="small" />
-          <RankName tier={peakTier} />
         </span>
-      </td>
-      <td>{currentAct ? `${currentAct.games} · ${formatPercent(currentAct.wins / currentAct.games)}` : "·"}</td>
-      <td>
+      )}
+      <RankBadge tier={tier} size="small" />
+      <div>
+        <strong>
+          <RankName tier={tier} />
+          {latest && <span className="muted"> {latest.rankedRatingAfter}</span>}
+        </strong>
+        <small className="muted">
+          {currentAct ? `${currentAct.games} games · ${formatPercent(currentAct.wins / currentAct.games)}` : "No games this act"}
+        </small>
+      </div>
+      <span className="form-dots" title={`Last ${FORM_GAMES} ranked games`}>
         {form.map((game) => (
-          <span key={game.matchId} className={game.rankedRatingEarned > 0 ? "result-mark win" : "result-mark"} />
+          <i key={game.matchId} className={game.rankedRatingEarned > 0 ? "win" : "loss"} />
         ))}
-      </td>
-    </>
+      </span>
+    </div>
   );
 }
 
@@ -104,48 +97,44 @@ interface LiveTeamProps {
   names: Map<string, PlayerName>;
   agentsById: Map<string, Agent>;
   title: string;
+  side: "ally" | "enemy";
 }
 
-function LiveTeam({ players, names, agentsById, title }: LiveTeamProps) {
+function LiveTeam({ players, names, agentsById, title, side }: LiveTeamProps) {
   const client = useRiotClient();
   const navigator = useNavigator();
   return (
-    <table className="match-table scoreboard live-team">
-      <thead>
-        <tr>
-          <th>{title}</th>
-          <th>Rank</th>
-          <th>Peak act rank</th>
-          <th>This act</th>
-          <th>Last {FORM_GAMES}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {players.map((player) => {
-          const agent = player.agentId ? agentsById.get(player.agentId) : undefined;
-          const name = names.get(player.puuid);
-          return (
-            <tr
-              key={player.puuid}
-              className="clickable"
-              onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
-            >
-              <td>
-                <span className={player.isAgentLocked ? "agent-cell" : "agent-cell is-picking"}>
-                  {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
-                  <span className="player-name">
-                    {name ? name.gameName : player.isNameHidden ? "Hidden name" : (agent?.displayName ?? "Picking…")}
-                    {name && <span className="tag">#{name.tagLine}</span>}
-                  </span>
-                  {player.puuid === client.puuid && <span className="you-tag">you</span>}
-                </span>
-              </td>
-              <PlayerSnapshot puuid={player.puuid} />
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <section className={`live-team live-team-${side}`}>
+      <h2 className="label">{title}</h2>
+      {players.map((player, index) => {
+        const agent = player.agentId ? agentsById.get(player.agentId) : undefined;
+        const name = names.get(player.puuid);
+        const isYou = player.puuid === client.puuid;
+        return (
+          <button
+            key={player.puuid}
+            className={`live-player${isYou ? " is-you" : ""}${player.isAgentLocked ? "" : " is-picking"}`}
+            style={{ animationDelay: `${index * LIST_STAGGER_MS}ms` }}
+            onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
+          >
+            <span className="live-agent">
+              {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+            </span>
+            <span className="live-player-name">
+              <span className="player-name">
+                {name ? name.gameName : player.isNameHidden ? "Hidden name" : (agent?.displayName ?? "Picking…")}
+                {name && <span className="tag">#{name.tagLine}</span>}
+              </span>
+              <small className="muted">
+                {isYou ? <span className="you-tag">You</span> : null}
+                {agent?.displayName ?? "Picking"}
+              </small>
+            </span>
+            <PlayerSnapshot puuid={player.puuid} />
+          </button>
+        );
+      })}
+    </section>
   );
 }
 
@@ -160,7 +149,8 @@ function useLiveMatch() {
       fetchAgentsById(),
       fetchMapsByUrl(),
     ]);
-    return { match, names, agentsById, mapName: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map" };
+    const map = mapsByUrl.get(match.mapId);
+    return { match, names, agentsById, mapName: map?.displayName ?? "Unknown map", mapSplash: map?.splash ?? null };
   }, [client]);
 
   useEffect(() => {
@@ -198,40 +188,92 @@ function trackScore(matchId: string, score: RoundScore): ScoreTrack {
   return track;
 }
 
+const CALL_HEADLINES: Record<EconomyRead["call"], string> = {
+  pistol: "Pistol",
+  overtime: "Overtime",
+  full: "Full buy",
+  eco: "Save",
+  force: "Force",
+};
+
 function describeCall(read: EconomyRead): string {
-  const theirs = `They likely have about ${formatNumber(read.enemyCredits)}`;
+  const theirs = `they have about ${formatNumber(read.enemyCredits)}`;
   switch (read.call) {
     case "pistol":
-      return "Pistol round.";
+      return "First round of the half, everyone starts at 800.";
     case "overtime":
-      return "Overtime: everyone gets 5000, full buy.";
+      return "Everyone gets 5,000 this round.";
     case "full":
-      return `Full buy, you should have about ${formatNumber(read.allyCredits)}. ${theirs}.`;
+      return `You should have about ${formatNumber(read.allyCredits)}, ${theirs}.`;
     case "eco":
-      return `Save this round and full buy the next. ${theirs}, a ${read.enemyBuy} buy, and forcing into it loses more than it wins.`;
+      return `They're on a ${read.enemyBuy} buy, ${theirs}. Forcing into it loses more than it wins, full buy next round.`;
     case "force":
-      return `Force buy. ${theirs}, so they're on a ${read.enemyBuy} buy and a force has a real shot.`;
+      return `They're on a ${read.enemyBuy} buy, ${theirs}. A force has a real shot.`;
   }
 }
 
-function NextRoundCard({ data }: { data: LiveMatchData }) {
+interface RoundCall {
+  score: RoundScore;
+  read: EconomyRead;
+}
+
+function useRoundCall(data: LiveMatchData): { call: RoundCall | null; isMissing: boolean } {
   const client = useRiotClient();
   const score = useAsync(() => client.getRoundScore(), [client, data]);
   const coach = useAsync(() => client.getCoachReport(), [client]);
   const teamId = data.match.players.find((player) => player.puuid === client.puuid)?.teamId;
-  if (data.match.phase !== "ingame" || !teamId || (score.isLoading && !score.data)) return null;
-  if (!score.data)
-    return <p className="muted">Round score shows up when valdesk runs on the PC you play on, next to the Riot Client.</p>;
+  if (data.match.phase !== "ingame" || !teamId) return { call: null, isMissing: false };
+  if (!score.data) return { call: null, isMissing: !score.isLoading };
   const track = trackScore(data.match.matchId, score.data);
-  const read = readEconomy(track.results, track.firstKnownRound, teamId, coach.data?.buys ?? []);
+  return {
+    call: { score: score.data, read: readEconomy(track.results, track.firstKnownRound, teamId, coach.data?.buys ?? []) },
+    isMissing: false,
+  };
+}
+
+function LiveHero({ data }: { data: LiveMatchData }) {
+  const { call, isMissing } = useRoundCall(data);
+  const phase = data.match.phase === "pregame" ? "Agent select" : "In game";
   return (
-    <div className={read.call === "eco" ? "advice is-warning" : "advice"}>
-      <p className="muted">
-        {score.data.ally} : {score.data.enemy} · round {read.nextRound + 1} on {read.side}
-        {read.isRough ? " · rough money estimate, valdesk joined mid-half" : ""}
-      </p>
-      <p className="statement">{describeCall(read)}</p>
-    </div>
+    <section className={`live-hero${call ? ` call-${call.read.call}` : ""}`}>
+      {data.mapSplash && <img className="live-hero-map" src={data.mapSplash} alt="" />}
+      <div className="live-hero-content">
+        <div className="live-hero-meta">
+          <span className="live-dot" />
+          <span>{phase}</span>
+          <span className="muted">·</span>
+          <span>{data.mapName}</span>
+          {call && (
+            <span className="chip">
+              Round {call.read.nextRound + 1} · {call.read.side}
+            </span>
+          )}
+        </div>
+        {call ? (
+          <div className="live-call" key={`${call.score.ally}:${call.score.enemy}`}>
+            <div className="live-score">
+              <b className="gain">{call.score.ally}</b>
+              <i>:</i>
+              <b className="drop">{call.score.enemy}</b>
+            </div>
+            <div className="live-call-text">
+              <span className="label">Next round</span>
+              <strong>{CALL_HEADLINES[call.read.call]}</strong>
+              <p>{describeCall(call.read)}</p>
+              {call.read.isRough && <small className="muted">Rough money estimate, valdesk joined mid-half.</small>}
+            </div>
+          </div>
+        ) : (
+          <p className="live-hero-note">
+            {isMissing
+              ? "Round score shows up when valdesk runs on the PC you play on, next to the Riot Client."
+              : data.match.phase === "pregame"
+                ? "Lock in. Your team is below, opponents show up once the match loads."
+                : "Waiting for the round score."}
+          </p>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -271,49 +313,45 @@ function HintsCard({ data }: { data: LiveMatchData }) {
 
   if (!hints.data || hints.data.length === 0) return null;
   return (
-    <div className="stack">
-      {hints.data.map((hint) => (
-        <div key={hint.text} className={hint.tone === "warn" ? "advice is-warning" : "advice"}>
-          <p className="statement">{hint.text}</p>
-        </div>
+    <ul className="hint-list">
+      {hints.data.map((hint, index) => (
+        <li key={hint.text} className={`hint hint-${hint.tone}`} style={{ animationDelay: `${index * LIST_STAGGER_MS}ms` }}>
+          {hint.text}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
-function LiveMatchCard({ live }: { live: LiveMatchState }) {
+function LiveMatchSection({ live }: { live: LiveMatchState }) {
+  if (live.error) return <p className="error-text">{live.error}</p>;
+  if (!live.hasResult) return <div className="live-hero live-hero-loading skeleton" />;
+  const data = live.data;
+  if (!data)
+    return (
+      <section className="live-hero is-idle">
+        <div className="live-hero-content">
+          <div className="live-hero-meta">
+            <span className="live-dot" />
+            <span>Not in a match</span>
+          </div>
+          <p className="live-hero-note">Your lobby shows up here from agent select on.</p>
+        </div>
+      </section>
+    );
+  const allies = data.match.players.filter((player) => player.isAlly);
+  const enemies = data.match.players.filter((player) => !player.isAlly);
   return (
-    <Card title="Current match">
-      <AsyncContent state={live}>
-        {(data) =>
-          data ? (
-            <div className="stack">
-              <p className="muted">
-                {data.match.phase === "pregame" ? "Agent select" : "In game"} · {data.mapName}
-              </p>
-              <NextRoundCard data={data} />
-              <HintsCard data={data} />
-              <LiveTeam
-                title="Your team"
-                players={data.match.players.filter((player) => player.isAlly)}
-                names={data.names}
-                agentsById={data.agentsById}
-              />
-              {data.match.phase === "ingame" && (
-                <LiveTeam
-                  title="Opponents"
-                  players={data.match.players.filter((player) => !player.isAlly)}
-                  names={data.names}
-                  agentsById={data.agentsById}
-                />
-              )}
-            </div>
-          ) : (
-            <p className="muted">Not in a match. Your lobby shows up here from agent select on.</p>
-          )
-        }
-      </AsyncContent>
-    </Card>
+    <>
+      <LiveHero data={data} />
+      <HintsCard data={data} />
+      <div className={data.match.phase === "ingame" ? "live-teams" : "live-teams is-single"}>
+        <LiveTeam title="Your team" side="ally" players={allies} names={data.names} agentsById={data.agentsById} />
+        {data.match.phase === "ingame" && (
+          <LiveTeam title="Opponents" side="enemy" players={enemies} names={data.names} agentsById={data.agentsById} />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -457,15 +495,11 @@ export function LiveView() {
   const matchPhase = live.data?.match.phase ?? null;
   return (
     <div className="stack">
-      <LiveMatchCard live={live} />
-      <div className="columns">
-        <div className="column">
-          <PartyCard matchPhase={matchPhase} />
-          <LoadoutCard />
-        </div>
-        <div className="column">
-          <MissionsCard />
-        </div>
+      <LiveMatchSection live={live} />
+      <div className="live-grid">
+        <PartyCard matchPhase={matchPhase} />
+        <MissionsCard />
+        <LoadoutCard />
       </div>
     </div>
   );
