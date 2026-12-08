@@ -144,9 +144,9 @@ function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
         </span>
       </td>
       <td>
-        <span className="agent-cell">
+        <span className="agent-cell" data-tip={agent?.displayName}>
           {agent && <img src={agent.displayIconSmall} alt="" />}
-          {agent?.displayName ?? ""}
+          <span className="agent-name">{agent?.displayName ?? ""}</span>
         </span>
       </td>
       <td>

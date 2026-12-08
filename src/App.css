@@ -2789,6 +2789,8 @@ nav {
 }
 
 @media (max-width: 1180px) {
+  .columns,
+  .columns-wide-left,
   .live-teams,
   .live-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -3537,4 +3539,54 @@ textarea,
 
 img {
   -webkit-user-drag: none;
+}
+
+.match-hero-line span {
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  .profile-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .profile-hero > .card:last-child {
+    padding: 24px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--rule-strong);
+  }
+
+  .scoreboard th:nth-child(1) {
+    width: 34%;
+  }
+
+  .scoreboard th:nth-child(2) {
+    width: 52px;
+  }
+
+  .scoreboard th:nth-child(3) {
+    width: 13%;
+  }
+
+  .scoreboard td:nth-child(2) .rank-name,
+  .history-table .agent-name,
+  .history-table th:nth-child(7),
+  .history-table td:nth-child(7),
+  .history-table th:nth-child(8),
+  .history-table td:nth-child(8) {
+    display: none;
+  }
+
+  .summary-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hero-content {
+    max-width: 82%;
+  }
+
+  .hero-agent {
+    opacity: 0.55;
+  }
 }
