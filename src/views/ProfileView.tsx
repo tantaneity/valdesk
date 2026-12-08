@@ -30,6 +30,29 @@ interface RankHeroProps {
   latest: RankedUpdate | undefined;
 }
 
+function PeakRank({ puuid }: { puuid: string }) {
+  const client = useRiotClient();
+  const peak = useAsync(async () => {
+    const [results, seasonsById] = await Promise.all([client.getSeasons(puuid), fetchSeasonsById()]);
+    const best = results.reduce<SeasonResult | null>(
+      (top, result) => (result.actRankTier > (top?.actRankTier ?? 0) ? result : top),
+      null,
+    );
+    return best && { tier: best.actRankTier, act: seasonName(seasonsById.get(best.seasonId), seasonsById) };
+  }, [client, puuid]);
+  if (!peak.data) return null;
+  return (
+    <div className="peak-rank" data-tip="Highest act rank across all acts">
+      <span className="label">Peak</span>
+      <RankBadge tier={peak.data.tier} size="small" />
+      <div>
+        <RankName tier={peak.data.tier} />
+        <div className="muted">{peak.data.act}</div>
+      </div>
+    </div>
+  );
+}
+
 export function RankHero({ identity, latest }: RankHeroProps) {
   const titleId = identity?.playerTitleId;
   const title = useAsync(async () => (titleId ? fetchPlayerTitle(titleId) : null), [titleId]);
@@ -63,6 +86,7 @@ export function RankHero({ identity, latest }: RankHeroProps) {
           <div className="rr-track">
             <span style={{ width: `${Math.min(rankedRating, RR_PER_TIER)}%` }} />
           </div>
+          {identity && <PeakRank puuid={identity.puuid} />}
         </div>
       </div>
     </section>
