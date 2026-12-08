@@ -3365,3 +3365,29 @@ nav {
 .gun-tile .gun-art {
   filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
 }
+
+.hero-agent {
+  position: absolute;
+  right: -30px;
+  top: 2%;
+  height: 150%;
+  pointer-events: none;
+  filter: drop-shadow(0 0 30px color-mix(in srgb, var(--call) 35%, transparent));
+  mask-image: linear-gradient(180deg, black 55%, transparent 88%);
+  animation: agent-in 0.7s var(--ease-out) both;
+}
+
+@keyframes agent-in {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+
+.hero .hero-map {
+  mask-image: linear-gradient(90deg, transparent 5%, black 60%, transparent 100%);
+}
+
+.hero-content {
+  max-width: 72%;
+}

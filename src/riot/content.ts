@@ -107,6 +107,7 @@ export interface Agent {
   uuid: string;
   displayName: string;
   displayIconSmall: string;
+  fullPortrait: string | null;
 }
 
 export interface Season {

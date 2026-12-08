@@ -232,11 +232,15 @@ function useRoundCall(data: LiveMatchData): { call: RoundCall | null; isMissing:
 }
 
 function LiveHero({ data }: { data: LiveMatchData }) {
+  const client = useRiotClient();
   const { call, isMissing } = useRoundCall(data);
+  const myAgentId = data.match.players.find((player) => player.puuid === client.puuid)?.agentId;
+  const myAgent = myAgentId ? data.agentsById.get(myAgentId) : undefined;
   const phase = data.match.phase === "pregame" ? "Agent select" : "In game";
   return (
     <section className={`hero${call ? ` call-${call.read.call}` : ""}`}>
       {data.mapSplash && <img className="hero-map" src={data.mapSplash} alt="" />}
+      {myAgent?.fullPortrait && <img className="hero-agent" key={myAgent.uuid} src={myAgent.fullPortrait} alt="" />}
       <div className="hero-content">
         <div className="hero-meta">
           <span className="live-dot" />

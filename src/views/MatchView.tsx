@@ -230,6 +230,7 @@ function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
   return (
     <section className={`hero match-hero ${isDraw ? "call-pistol" : focus.won ? "call-full" : "call-force"}`}>
       {map && <img className="hero-map" src={map.splash} alt="" />}
+      {agent?.fullPortrait && <img className="hero-agent" src={agent.fullPortrait} alt="" />}
       <div className="hero-content">
         <div className="hero-meta">
           <span>{map?.displayName ?? "Unknown map"}</span>
