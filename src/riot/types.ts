@@ -202,7 +202,6 @@ export interface RiotClient {
   getRoundStats(puuid?: string): Promise<RoundStats>;
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
   getTeammates(puuid?: string): Promise<Teammate[]>;
-  getCoachReport(): Promise<CoachReport | null>;
   getRoundScore(): Promise<RoundScore | null>;
   findPlayer(gameName: string, tagLine: string): Promise<string | null>;
   getLoadout(): Promise<Loadout>;
@@ -319,63 +318,6 @@ export interface MatchRounds {
   rounds: RoundFacts[];
   kast: { puuid: string; kast: number }[];
   duels: Duel[];
-}
-
-export type CoachSide = "attack" | "defense";
-export type BuyLevel = "eco" | "half" | "full";
-export type CoachAction = "kill" | "death" | "firstKill" | "firstDeath" | "plant" | "defuse";
-
-export interface ModelQuality {
-  matches: number;
-  rounds: number;
-  trainingSamples: number;
-  testSamples: number;
-  modelLogLoss: number;
-  baselineLogLoss: number;
-  modelAccuracy: number;
-  baselineAccuracy: number;
-}
-
-export interface ImpactSlice<K> {
-  key: K;
-  rounds: number;
-  perRound: number;
-}
-
-export interface CostlyMoment {
-  matchId: string;
-  mapId: string;
-  round: number;
-  timeMs: number;
-  side: CoachSide;
-  alliesAlive: number;
-  enemiesAlive: number;
-  wasFirst: boolean;
-  cost: number;
-}
-
-export interface Impact {
-  rounds: number;
-  perRound: number;
-  lobbyPerRound: number;
-  sides: ImpactSlice<CoachSide>[];
-  maps: ImpactSlice<string>[];
-  actions: { kind: CoachAction; count: number; average: number }[];
-  costlyMoments: CostlyMoment[];
-}
-
-export interface BuyAdvice {
-  side: CoachSide;
-  enemyBuy: BuyLevel;
-  options: { buy: BuyLevel; winProbability: number }[];
-  saveThenBuy: number;
-  forceNow: number;
-}
-
-export interface CoachReport {
-  quality: ModelQuality;
-  impact: Impact | null;
-  buys: BuyAdvice[];
 }
 
 export interface RoundScore {

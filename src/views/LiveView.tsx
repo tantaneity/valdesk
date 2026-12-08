@@ -24,8 +24,6 @@ import {
   fetchSeasonsById,
 } from "../riot/content";
 import type { Agent } from "../riot/content";
-import { readEconomy } from "../riot/economy";
-import type { EconomyRead, RoundResult } from "../riot/economy";
 import { buildHints } from "../riot/hints";
 import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName, RoundScore } from "../riot/types";
 
@@ -165,81 +163,33 @@ function useLiveMatch() {
 type LiveMatchState = ReturnType<typeof useLiveMatch>;
 type LiveMatchData = NonNullable<LiveMatchState["data"]>;
 
-interface ScoreTrack {
-  firstKnownRound: number;
-  results: RoundResult[];
-  last: RoundScore;
+const ROUNDS_PER_HALF = 12;
+const REGULATION_ROUNDS = 2 * ROUNDS_PER_HALF;
+const ATTACKING_FIRST_TEAM = "red";
+
+function sideFor(teamId: string, round: number): "Attack" | "Defense" {
+  const startsOnAttack = teamId.toLowerCase() === ATTACKING_FIRST_TEAM;
+  const isFirstSideOrder = round < ROUNDS_PER_HALF || (round >= REGULATION_ROUNDS && (round - REGULATION_ROUNDS) % 2 === 0);
+  return startsOnAttack === isFirstSideOrder ? "Attack" : "Defense";
 }
 
-const scoreTracks = new Map<string, ScoreTrack>();
-
-function trackScore(matchId: string, score: RoundScore): ScoreTrack {
-  const previous = scoreTracks.get(matchId);
-  const wins = previous ? score.ally - previous.last.ally : 0;
-  const losses = previous ? score.enemy - previous.last.enemy : 0;
-  const track: ScoreTrack =
-    !previous || wins < 0 || losses < 0
-      ? { firstKnownRound: score.ally + score.enemy, results: [], last: score }
-      : {
-          ...previous,
-          results: [...previous.results, ...Array<RoundResult>(wins).fill("won"), ...Array<RoundResult>(losses).fill("lost")],
-          last: score,
-        };
-  scoreTracks.set(matchId, track);
-  return track;
-}
-
-const CALL_HEADLINES: Record<EconomyRead["call"], string> = {
-  pistol: "Pistol",
-  overtime: "Overtime",
-  full: "Full buy",
-  eco: "Save",
-  force: "Force",
-};
-
-function describeCall(read: EconomyRead): string {
-  const theirs = `they have about ${formatNumber(read.enemyCredits)}`;
-  switch (read.call) {
-    case "pistol":
-      return "First round of the half, everyone starts at 800.";
-    case "overtime":
-      return "Everyone gets 5,000 this round.";
-    case "full":
-      return `You should have about ${formatNumber(read.allyCredits)}, ${theirs}.`;
-    case "eco":
-      return `They're on a ${read.enemyBuy} buy, ${theirs}. Forcing into it loses more than it wins, full buy next round.`;
-    case "force":
-      return `They're on a ${read.enemyBuy} buy, ${theirs}. A force has a real shot.`;
-  }
-}
-
-interface RoundCall {
-  score: RoundScore;
-  read: EconomyRead;
-}
-
-function useRoundCall(data: LiveMatchData): { call: RoundCall | null; isMissing: boolean } {
+function useRoundScore(data: LiveMatchData): { score: RoundScore | null; teamId: string | undefined; isMissing: boolean } {
   const client = useRiotClient();
   const score = useAsync(() => client.getRoundScore(), [client, data]);
-  const coach = useAsync(() => client.getCoachReport(), [client]);
   const teamId = data.match.players.find((player) => player.puuid === client.puuid)?.teamId;
-  if (data.match.phase !== "ingame" || !teamId) return { call: null, isMissing: false };
-  if (!score.data) return { call: null, isMissing: !score.isLoading };
-  const track = trackScore(data.match.matchId, score.data);
-  return {
-    call: { score: score.data, read: readEconomy(track.results, track.firstKnownRound, teamId, coach.data?.buys ?? []) },
-    isMissing: false,
-  };
+  if (data.match.phase !== "ingame" || !teamId) return { score: null, teamId, isMissing: false };
+  return { score: score.data ?? null, teamId, isMissing: !score.data && !score.isLoading };
 }
 
 function LiveHero({ data }: { data: LiveMatchData }) {
   const client = useRiotClient();
-  const { call, isMissing } = useRoundCall(data);
+  const { score, teamId, isMissing } = useRoundScore(data);
   const myAgentId = data.match.players.find((player) => player.puuid === client.puuid)?.agentId;
   const myAgent = myAgentId ? data.agentsById.get(myAgentId) : undefined;
   const phase = data.match.phase === "pregame" ? "Agent select" : "In game";
+  const round = score ? score.ally + score.enemy : 0;
   return (
-    <section className={`hero${call ? ` call-${call.read.call}` : ""}`}>
+    <section className="hero is-live">
       {data.mapSplash && <img className="hero-map" src={data.mapSplash} alt="" />}
       {myAgent?.fullPortrait && <img className="hero-agent" key={myAgent.uuid} src={myAgent.fullPortrait} alt="" />}
       <div className="hero-content">
@@ -248,24 +198,17 @@ function LiveHero({ data }: { data: LiveMatchData }) {
           <span>{phase}</span>
           <span className="muted">·</span>
           <span>{data.mapName}</span>
-          {call && (
-            <span className="chip">
-              Round {call.read.nextRound + 1} · {call.read.side}
-            </span>
-          )}
         </div>
-        {call ? (
-          <div className="live-call" key={`${call.score.ally}:${call.score.enemy}`}>
+        {score && teamId ? (
+          <div className="live-call" key={`${score.ally}:${score.enemy}`}>
             <div className="live-score">
-              <b className="gain"><CountUp text={String(call.score.ally)} /></b>
+              <b className="gain"><CountUp text={String(score.ally)} /></b>
               <i>:</i>
-              <b className="drop"><CountUp text={String(call.score.enemy)} /></b>
+              <b className="drop"><CountUp text={String(score.enemy)} /></b>
             </div>
             <div className="live-call-text">
-              <span className="label">Next round</span>
-              <strong>{CALL_HEADLINES[call.read.call]}</strong>
-              <p>{describeCall(call.read)}</p>
-              {call.read.isRough && <small className="muted">Rough money estimate, valdesk joined mid-half.</small>}
+              <span className="label">Round {round + 1}</span>
+              <strong>{sideFor(teamId, round)}</strong>
             </div>
           </div>
         ) : (
@@ -288,9 +231,8 @@ function HintsCard({ data }: { data: LiveMatchData }) {
   const myAgentId = match.players.find((player) => player.puuid === client.puuid)?.agentId ?? null;
   const rosterKey = match.players.map((player) => player.puuid).join();
   const hints = useAsync(async () => {
-    const [myMatches, coach, tiers, snapshots] = await Promise.all([
+    const [myMatches, tiers, snapshots] = await Promise.all([
       client.getMatches(HINT_MATCH_LIMIT),
-      client.getCoachReport(),
       fetchCompetitiveTiers(),
       Promise.all(match.players.map((player) => fetchSnapshot(client, player.puuid))),
     ]);
@@ -309,7 +251,6 @@ function HintsCard({ data }: { data: LiveMatchData }) {
       mapName,
       myAgentId,
       myMatches,
-      coach,
       players: match.phase === "ingame" ? players : players.filter((player) => player.isAlly),
       agentName: (agentId) => agentsById.get(agentId)?.displayName ?? "That agent",
       rankName: (tier) => formatTitleCase(tiers.get(tier)?.tierName ?? "a higher rank"),

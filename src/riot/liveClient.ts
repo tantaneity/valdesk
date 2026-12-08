@@ -9,7 +9,6 @@ import type {
   Insights,
   MatchRounds,
   RoundStats,
-  CoachReport,
   RoundScore,
   Teammate,
   LiveMatch,
@@ -470,10 +469,6 @@ class LiveRiotClient implements RiotClient {
     const ally = findNumber(presence, ALLY_SCORE_KEY);
     const enemy = findNumber(presence, ENEMY_SCORE_KEY);
     return ally === null || enemy === null ? null : { ally, enemy };
-  }
-
-  getCoachReport(): Promise<CoachReport | null> {
-    return invoke<CoachReport | null>("get_coach_report", { puuid: null });
   }
 
   async findPlayer(gameName: string, tagLine: string): Promise<string | null> {

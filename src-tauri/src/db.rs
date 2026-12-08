@@ -314,17 +314,6 @@ impl Database {
             .map_err(sql_error)
     }
 
-    pub fn match_count(&self) -> Result<i64, String> {
-        self.connection.query_row("SELECT COUNT(*) FROM matches", [], |row| row.get(0)).map_err(sql_error)
-    }
-
-    pub fn all_details_json(&self) -> Result<Vec<String>, String> {
-        let mut statement =
-            self.connection.prepare("SELECT details_json FROM matches ORDER BY match_id").map_err(sql_error)?;
-        let rows = statement.query_map([], |row| row.get(0)).map_err(sql_error)?;
-        rows.collect::<Result<Vec<String>, _>>().map_err(sql_error)
-    }
-
     pub fn competitive_details_json(&self, puuid: &str, limit: i64) -> Result<Vec<String>, String> {
         let mut statement = self
             .connection

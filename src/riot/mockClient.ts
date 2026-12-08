@@ -19,7 +19,6 @@ import type {
   MatchRounds,
   RoundFacts,
   RoundStats,
-  CoachReport,
   RoundScore,
   Teammate,
   LiveMatch,
@@ -268,54 +267,6 @@ async function buildDemoLoadout(): Promise<Loadout> {
 
 const DEMO_LIVE_MATCH_ID = "demo-live";
 const DEMO_ROUND_SCORE = { ally: 5, enemy: 3 };
-const DEMO_MODEL_QUALITY = {
-  matches: 49,
-  rounds: 1055,
-  trainingSamples: 6787,
-  testSamples: 1839,
-  modelLogLoss: 0.52,
-  baselineLogLoss: 0.535,
-  modelAccuracy: 0.722,
-  baselineAccuracy: 0.711,
-};
-const DEMO_IMPACT = {
-  rounds: 498,
-  perRound: 0.012,
-  lobbyPerRound: 0.002,
-  sides: [
-    { key: "attack" as const, rounds: 254, perRound: -0.024 },
-    { key: "defense" as const, rounds: 244, perRound: 0.049 },
-  ],
-  actions: [
-    { kind: "firstKill" as const, count: 47, average: 0.172 },
-    { kind: "kill" as const, count: 327, average: 0.167 },
-    { kind: "defuse" as const, count: 8, average: 0.212 },
-    { kind: "plant" as const, count: 12, average: 0.012 },
-    { kind: "death" as const, count: 342, average: -0.169 },
-    { kind: "firstDeath" as const, count: 45, average: -0.167 },
-  ],
-};
-const DEMO_MAP_IMPACT = [0.021, -0.042, 0.018, -0.009, 0.035];
-const DEMO_MAP_ROUNDS = 110;
-const DEMO_MAP_ROUND_STEP = 12;
-const DEMO_COSTLY_MOMENTS = [
-  { round: 4, timeMs: 51755, side: "attack" as const, alliesAlive: 1, enemiesAlive: 1, wasFirst: false, cost: -0.507 },
-  { round: 17, timeMs: 89074, side: "attack" as const, alliesAlive: 2, enemiesAlive: 1, wasFirst: false, cost: -0.38 },
-  { round: 9, timeMs: 14211, side: "defense" as const, alliesAlive: 5, enemiesAlive: 5, wasFirst: true, cost: -0.21 },
-];
-const DEMO_BUY_LEVELS = ["eco", "half", "full"] as const;
-const DEMO_BUY_GRID = {
-  attack: [
-    [0.5, 0.7, 0.78],
-    [0.3, 0.5, 0.62],
-    [0.17, 0.31, 0.44],
-  ],
-  defense: [
-    [0.5, 0.7, 0.83],
-    [0.3, 0.5, 0.69],
-    [0.22, 0.38, 0.56],
-  ],
-};
 
 export class MockRiotClient implements RiotClient {
   readonly isDemo = true;
@@ -589,39 +540,6 @@ export class MockRiotClient implements RiotClient {
 
   async getRoundScore(): Promise<RoundScore> {
     return DEMO_ROUND_SCORE;
-  }
-
-  async getCoachReport(): Promise<CoachReport> {
-    const mapIds = (await fetchMaps()).filter((map) => map.tacticalDescription).map((map) => map.mapUrl);
-    return {
-      quality: DEMO_MODEL_QUALITY,
-      impact: {
-        ...DEMO_IMPACT,
-        maps: DEMO_MAP_IMPACT.map((perRound, index) => ({
-          key: mapIds[index % mapIds.length],
-          rounds: DEMO_MAP_ROUNDS - index * DEMO_MAP_ROUND_STEP,
-          perRound,
-        })),
-        costlyMoments: DEMO_COSTLY_MOMENTS.map((moment, index) => ({
-          ...moment,
-          matchId: `demo-${index}`,
-          mapId: mapIds[index % mapIds.length],
-        })),
-      },
-      buys: (["attack", "defense"] as const).flatMap((side) =>
-        DEMO_BUY_LEVELS.map((enemyBuy, enemyIndex) => {
-          const odds = DEMO_BUY_GRID[side][enemyIndex];
-          const [eco, half, full] = odds;
-          return {
-            side,
-            enemyBuy,
-            options: DEMO_BUY_LEVELS.map((buy, index) => ({ buy, winProbability: odds[index] })),
-            saveThenBuy: eco + full,
-            forceNow: half + half * full + (1 - half) * eco,
-          };
-        }),
-      ),
-    };
   }
 
   async getTeammates(): Promise<Teammate[]> {

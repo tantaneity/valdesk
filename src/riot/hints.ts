@@ -1,5 +1,5 @@
-import type { CoachReport, MatchRow } from "./types";
-import { formatPercent, formatSignedPercent } from "../format";
+import type { MatchRow } from "./types";
+import { formatPercent } from "../format";
 
 const MIN_AGENT_GAMES = 3;
 const MIN_MAP_GAMES = 5;
@@ -10,8 +10,6 @@ const FIRST_DEATH_MARGIN = 1.3;
 const TIERS_PER_RANK = 3;
 const SMURF_TIER_GAP = 2 * TIERS_PER_RANK;
 const HOT_STREAK_WINS = 4;
-const MIN_COACH_MAP_ROUNDS = 40;
-const NOTABLE_MAP_IMPACT = 0.02;
 
 export interface Hint {
   tone: "good" | "warn";
@@ -31,7 +29,6 @@ export interface HintContext {
   mapName: string;
   myAgentId: string | null;
   myMatches: MatchRow[];
-  coach: CoachReport | null;
   players: PlayerRead[];
   agentName: (agentId: string) => string;
   rankName: (tier: number) => string;
@@ -89,17 +86,6 @@ function mapHints({ mapId, mapName, myAgentId, myMatches, agentName }: HintConte
   return hints;
 }
 
-function coachHints({ coach, mapId, mapName }: HintContext): Hint[] {
-  const slice = coach?.impact?.maps.find((candidate) => candidate.key === mapId);
-  if (!slice || slice.rounds < MIN_COACH_MAP_ROUNDS || Math.abs(slice.perRound) < NOTABLE_MAP_IMPACT) return [];
-  const value = formatSignedPercent(slice.perRound);
-  return [
-    slice.perRound < 0
-      ? { tone: "warn", text: `The coach model has you at ${value} win chance per round on ${mapName}. Trade-first role here, let others open.` }
-      : { tone: "good", text: `The coach model has you at ${value} win chance per round on ${mapName}. You can take the duels here.` },
-  ];
-}
-
 const averageTier = (players: PlayerRead[]) => {
   const ranked = players.filter((player) => player.tier > 0);
   return ranked.length === 0 ? null : ranked.reduce((total, player) => total + player.tier, 0) / ranked.length;
@@ -131,5 +117,5 @@ function opponentHints({ players, rankName }: HintContext): Hint[] {
 }
 
 export function buildHints(context: HintContext): Hint[] {
-  return [...mapHints(context), ...coachHints(context), ...opponentHints(context)];
+  return [...mapHints(context), ...opponentHints(context)];
 }
