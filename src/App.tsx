@@ -258,9 +258,9 @@ function StatusBar() {
 
 export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
-  const [routeId, setRouteId] = useState<RouteId>("live");
+  const [routeId, setRouteId] = useState<RouteId>("profile");
   const [details, setDetails] = useState<Detail[]>([]);
-  const [visitedRoutes, setVisitedRoutes] = useState<RouteId[]>(["live"]);
+  const [visitedRoutes, setVisitedRoutes] = useState<RouteId[]>(["profile"]);
   const [isAccentReady, setIsAccentReady] = useState(false);
   const navigator = {
     open: (detail: Detail) => withViewTransition(() => setDetails((stack) => [...stack, detail])),
