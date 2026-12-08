@@ -84,7 +84,7 @@ function BuyRow({ advice }: { advice: BuyAdvice }) {
         <span
           key={option.buy}
           className="heat"
-          title={BUY_LABELS[option.buy]}
+          data-tip={BUY_LABELS[option.buy]}
           style={{ "--heat": formatPercent(option.winProbability) } as CSSProperties}
         >
           {formatPercent(option.winProbability)}

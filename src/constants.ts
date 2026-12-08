@@ -23,3 +23,14 @@ export const SPRAY_SLOTS = 4;
 export const SUPPORT_URL = "https://ko-fi.com/tantaneity";
 export const PLAYER_PREVIEW_MATCHES = 5;
 export const PLAYER_FULL_MATCHES = 100;
+
+export const STAT_TIPS: Record<string, string> = {
+  "ACS": "Average combat score per round",
+  "ADR": "Average damage per round",
+  "HS": "Headshot share of your hits",
+  "FK / FD": "First kills / first deaths of a round",
+  "KAST": "Share of rounds with a kill, assist, survival or traded death",
+  "K / D / A": "Kills / deaths / assists",
+  "K / D": "Kills per death",
+  "RR": "Rank rating won or lost",
+};

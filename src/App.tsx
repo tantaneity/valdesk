@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import "./App.css";
 import { PlayerSearch } from "./components/PlayerSearch";
-import { Icon, PlayerCardArt, RankBadge, RankName } from "./components/ui";
+import { Icon, PlayerCardArt, RankBadge, RankName, TooltipLayer } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SUPPORT_URL } from "./constants";
 import {
@@ -214,7 +214,7 @@ function Account({ connection, onConnectionChange }: AccountProps) {
     <div className="account">
       {actionError && <span className="error-text">{actionError}</span>}
       {connection.demoReason && (
-        <span className="demo-flag" title={connection.demoReason}>
+        <span className="demo-flag" data-tip={connection.demoReason}>
           Demo
         </span>
       )}
@@ -322,6 +322,7 @@ export default function App() {
         <NavigatorContext.Provider value={navigator}>
         <div className="app">
           <Splash isDone={connection !== null && isAccentReady} />
+          <TooltipLayer />
           {connection && <RankAccent onSettled={() => setIsAccentReady(true)} onPromoted={setPromotedTier} />}
           {promotedTier !== null && <RankUpBurst tier={promotedTier} onDone={() => setPromotedTier(null)} />}
           <aside className="sidebar">

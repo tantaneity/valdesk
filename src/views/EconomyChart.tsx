@@ -54,8 +54,11 @@ export function EconomyChart({ rounds }: { rounds: RoundFacts[] }) {
             const enemyLoadout = length(round.enemyEconomy.loadout);
             const enemyBank = length(round.enemyEconomy.bank);
             return (
-              <g key={round.number} className={round.won ? "economy-round won" : "economy-round"}>
-                <title>{describeEconomy(round)}</title>
+              <g
+                key={round.number}
+                className={round.won ? "economy-round won" : "economy-round"}
+                data-tip={describeEconomy(round)}
+              >
                 <rect className="team-bank" x={left} y={middle - teamLoadout - teamBank} width={COLUMN_WIDTH} height={teamBank} />
                 <rect className="team-loadout" x={left} y={middle - teamLoadout} width={COLUMN_WIDTH} height={teamLoadout} />
                 <rect className="enemy-loadout" x={left} y={middle} width={COLUMN_WIDTH} height={enemyLoadout} />

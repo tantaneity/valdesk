@@ -230,7 +230,7 @@ function ShopHistoryCard({ history, catalog }: { history: Rotation[]; catalog: C
                 {rotation.itemIds.map((itemId) => {
                   const skin = catalog.skinByLevel.get(itemId);
                   return (
-                    <span key={itemId} title={skin?.displayName}>
+                    <span key={itemId} data-tip={skin?.displayName}>
                       {skin?.levels[0]?.displayIcon && <img src={skin.levels[0].displayIcon} alt={skin.displayName} />}
                     </span>
                   );

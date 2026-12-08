@@ -66,7 +66,7 @@ export function SessionCard() {
                   <button
                     key={match.matchId}
                     className={match.won ? "session-game win" : "session-game"}
-                    title={`${match.roundsWon}–${match.roundsLost}`}
+                    data-tip={`${match.roundsWon}–${match.roundsLost}`}
                     onClick={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: client.puuid })}
                   >
                     {match.rrEarned !== null ? formatSigned(match.rrEarned) : match.won ? "W" : "L"}
@@ -118,11 +118,8 @@ export function RankProgressCard({ progress }: { progress: RankPoint[] }) {
               cx={x(index)}
               cy={y(values[index])}
               r={4}
-            >
-              <title>
-                {formatSigned(point.rrEarned)} RR · {point.rr} RR after · {formatRelative(point.startedAt)}
-              </title>
-            </circle>
+              data-tip={`${formatSigned(point.rrEarned)} RR · ${point.rr} RR after · ${formatRelative(point.startedAt)}`}
+            />
           ))}
         </svg>
         <figcaption className="muted">

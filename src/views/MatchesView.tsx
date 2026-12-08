@@ -1,5 +1,5 @@
 import { AsyncContent, Figures, QueueName, TabSections } from "../components/ui";
-import { COMPETITIVE_QUEUE } from "../constants";
+import { COMPETITIVE_QUEUE, STAT_TIPS } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
@@ -84,8 +84,8 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
           <th>{title}</th>
           <th>Games</th>
           <th>Won</th>
-          <th>ACS</th>
-          <th>K / D</th>
+          <th data-tip={STAT_TIPS["ACS"]}>ACS</th>
+          <th data-tip={STAT_TIPS["K / D"]}>K / D</th>
         </tr>
       </thead>
       <tbody>
@@ -225,12 +225,12 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
                         <th>Map</th>
                         <th>Agent</th>
                         <th>Score</th>
-                        <th>K / D / A</th>
-                        <th>ACS</th>
-                        <th>ADR</th>
-                        <th>HS</th>
-                        <th>FK / FD</th>
-                        <th>RR</th>
+                        <th data-tip={STAT_TIPS["K / D / A"]}>K / D / A</th>
+                        <th data-tip={STAT_TIPS["ACS"]}>ACS</th>
+                        <th data-tip={STAT_TIPS["ADR"]}>ADR</th>
+                        <th data-tip={STAT_TIPS["HS"]}>HS</th>
+                        <th data-tip={STAT_TIPS["FK / FD"]}>FK / FD</th>
+                        <th data-tip={STAT_TIPS["RR"]}>RR</th>
                       </tr>
                     </thead>
                     <tbody>

@@ -70,7 +70,7 @@ function PlayerSnapshot({ puuid }: { puuid: string }) {
   return (
     <div className="live-rank">
       {peakTier > tier && (
-        <span className="peak-badge" title="Peak act rank">
+        <span className="peak-badge" data-tip="Peak act rank">
           <RankBadge tier={peakTier} size="small" />
         </span>
       )}
@@ -84,7 +84,7 @@ function PlayerSnapshot({ puuid }: { puuid: string }) {
           {currentAct ? `${currentAct.games} games · ${formatPercent(currentAct.wins / currentAct.games)}` : "No games this act"}
         </small>
       </div>
-      <span className="form-dots" title={`Last ${FORM_GAMES} ranked games`}>
+      <span className="form-dots" data-tip={`Last ${FORM_GAMES} ranked games`}>
         {form.map((game) => (
           <i key={game.matchId} className={game.rankedRatingEarned > 0 ? "win" : "loss"} />
         ))}
@@ -119,7 +119,7 @@ function LiveTeam({ players, names, agentsById, title, side }: LiveTeamProps) {
             onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
           >
             <span className="live-agent">
-              {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+              {agent && <img src={agent.displayIconSmall} alt={agent.displayName} data-tip={agent.displayName} />}
             </span>
             <span className="live-player-name">
               <span className="player-name">
@@ -371,7 +371,7 @@ function MemberRow({ member }: { member: PartyMember }) {
         </span>
         <small className={member.isReady ? "ready" : "not-ready"}>{member.isReady ? "Ready" : "Not ready"}</small>
       </div>
-      {member.isOwner && <span className="owner-dot" title="Party leader" />}
+      {member.isOwner && <span className="owner-dot" data-tip="Party leader" />}
       {member.competitiveTier > 0 && <RankBadge tier={member.competitiveTier} size="small" />}
     </div>
   );

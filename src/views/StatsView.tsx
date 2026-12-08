@@ -210,11 +210,14 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
         <line className="trend-mean" x1={AXIS_GUTTER} x2={CHART_WIDTH - CHART_PADDING} y1={y(overall)} y2={y(overall)} />
         <polyline className="trend-line" points={average.map((value, index) => `${x(index)},${y(value)}`).join(" ")} />
         {games.map((game, index) => (
-          <circle key={game.matchId} className={game.won ? "trend-dot win" : "trend-dot"} cx={x(index)} cy={y(scores[index])} r={4}>
-            <title>
-              {formatDecimal(scores[index], 0)} ACS · {game.won ? "won" : "lost"} {game.roundsWon}–{game.roundsLost}
-            </title>
-          </circle>
+          <circle
+            key={game.matchId}
+            className={game.won ? "trend-dot win" : "trend-dot"}
+            cx={x(index)}
+            cy={y(scores[index])}
+            r={4}
+            data-tip={`${formatDecimal(scores[index], 0)} ACS · ${game.won ? "won" : "lost"} ${game.roundsWon}–${game.roundsLost}`}
+          />
         ))}
       </svg>
       <Legend items={TREND_LEGEND} />
@@ -235,7 +238,7 @@ function SideCell({ tally, baseline }: { tally: Tally | undefined; baseline: num
   if (!tally || tally.rounds === 0) return <td className="muted">·</td>;
   const winRate = share(tally.won, tally.rounds);
   return (
-    <td title={`${tally.won} of ${tally.rounds} rounds`}>
+    <td data-tip={`${tally.won} of ${tally.rounds} rounds`}>
       <strong className={winRate >= baseline ? "gain" : "drop"}>{formatPercent(winRate)}</strong>
     </td>
   );

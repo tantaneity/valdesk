@@ -145,12 +145,12 @@ function BarChart({ buckets, baseline, caption }: { buckets: WinRateBucket[]; ba
     <div>
       <div className="label">{caption}</div>
       <div className="bars">
-        <div className="baseline" style={{ bottom: `${baseline * 100}%` }} title={`usual ${formatPercent(baseline)}`} />
+        <div className="baseline" style={{ bottom: `${baseline * 100}%` }} data-tip={`usual ${formatPercent(baseline)}`} />
         {buckets.map((bucket) => (
           <div
             key={bucket.label}
             className={bucket.smoothedWinRate < baseline - LOW_BUCKET_MARGIN ? "bar is-low" : "bar"}
-            title={`${bucket.wins} of ${bucket.games} won`}
+            data-tip={`${bucket.wins} of ${bucket.games} won`}
           >
             <span className="bar-value">{formatPercent(bucket.smoothedWinRate)}</span>
             <div className="bar-fill" style={{ height: `${bucket.smoothedWinRate * 100}%` }} />
@@ -268,7 +268,7 @@ export function SeasonsCard({ puuid }: { puuid: string }) {
                     {season.games} games · {formatPercent(season.wins / season.games)} won
                   </div>
                 </div>
-                <div className="season-rank" title="Act rank">
+                <div className="season-rank" data-tip="Act rank">
                   <RankBadge tier={season.actRankTier} size="small" />
                   <div>
                     <RankName tier={season.actRankTier} />

@@ -39,7 +39,7 @@ export function Icon({ name }: { name: IconName }) {
 
 export function IconButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
   return (
-    <button className="icon-button" onClick={onClick} aria-label={label} title={label}>
+    <button className="icon-button" onClick={onClick} aria-label={label} data-tip={label}>
       <Icon name={icon} />
     </button>
   );
@@ -143,7 +143,7 @@ export function RankBadge({ tier, size }: { tier: number; size: "small" | "large
   if (!rank || !icon) {
     return <div className={`rank-badge rank-badge-${size}`} />;
   }
-  return <img className={`rank-badge rank-badge-${size}`} src={icon} alt={rank.tierName} title={rank.tierName} />;
+  return <img className={`rank-badge rank-badge-${size}`} src={icon} alt={rank.tierName} data-tip={rank.tierName} />;
 }
 
 export function RankName({ tier }: { tier: number }) {
@@ -307,6 +307,63 @@ export function Figures({ figures, isCompact = false }: { figures: readonly Figu
           <span className="label">{figure.label}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+const TIP_FLIP_MARGIN = 64;
+const TIP_EDGE_MARGIN = 160;
+
+interface TipPosition {
+  text: string;
+  x: number;
+  y: number;
+  isBelow: boolean;
+}
+
+function readTip(element: Element | null): TipPosition | null {
+  const target = element?.closest("[data-tip]");
+  const text = target?.getAttribute("data-tip");
+  if (!target || !text) return null;
+  const bounds = target.getBoundingClientRect();
+  const isBelow = bounds.top < TIP_FLIP_MARGIN;
+  const center = bounds.left + bounds.width / 2;
+  return {
+    text,
+    x: Math.min(Math.max(center, TIP_EDGE_MARGIN), window.innerWidth - TIP_EDGE_MARGIN),
+    y: isBelow ? bounds.bottom : bounds.top,
+    isBelow,
+  };
+}
+
+export function TooltipLayer() {
+  const [tip, setTip] = useState<TipPosition | null>(null);
+  useEffect(() => {
+    const showTip = (event: PointerEvent) => setTip(readTip(event.target as Element));
+    const hideTip = () => setTip(null);
+    const hideWhenLeaving = (event: PointerEvent) => {
+      if (!event.relatedTarget) hideTip();
+    };
+    document.addEventListener("pointerover", showTip);
+    document.addEventListener("pointerout", hideWhenLeaving);
+    document.addEventListener("pointerdown", hideTip);
+    window.addEventListener("scroll", hideTip, true);
+    return () => {
+      document.removeEventListener("pointerover", showTip);
+      document.removeEventListener("pointerout", hideWhenLeaving);
+      document.removeEventListener("pointerdown", hideTip);
+      window.removeEventListener("scroll", hideTip, true);
+    };
+  }, []);
+  if (!tip) return null;
+  return (
+    <div
+      key={`${tip.text}:${tip.x}:${tip.y}`}
+      className={tip.isBelow ? "tooltip is-below" : "tooltip"}
+      role="tooltip"
+      style={{ left: tip.x, top: tip.y }}
+    >
+      {tip.text}
     </div>
   );
 }

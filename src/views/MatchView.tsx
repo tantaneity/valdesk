@@ -1,4 +1,5 @@
 import { AsyncContent, Card, CountUp, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
+import { STAT_TIPS } from "../constants";
 import { formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
@@ -47,7 +48,7 @@ function describeRound(round: RoundFacts): string {
 
 function RoundCell({ round }: { round: RoundFacts }) {
   return (
-    <div className={round.won ? "round won" : "round"} title={describeRound(round)}>
+    <div className={round.won ? "round won" : "round"} data-tip={describeRound(round)}>
       <span className="round-number">{round.number + 1}</span>
       <span className="round-result">{RESULT_LABELS[round.result] ?? round.result}</span>
       <span className="round-kills">
@@ -101,7 +102,7 @@ interface TeamTableProps {
 function PlayerCell({ agent, name, isOwn }: { agent: Agent | undefined; name: PlayerName | undefined; isOwn: boolean }) {
   return (
     <span className="agent-cell">
-      {agent && <img src={agent.displayIconSmall} alt={agent.displayName} title={agent.displayName} />}
+      {agent && <img src={agent.displayIconSmall} alt={agent.displayName} data-tip={agent.displayName} />}
       <span className="player-name">
         {name?.gameName || agent?.displayName || "Unknown"}
         {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
@@ -176,12 +177,12 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuu
           <tr>
             <th>Player</th>
             <th>Rank</th>
-            <th>K / D / A</th>
-            <th>ACS</th>
-            <th>ADR</th>
-            <th>HS</th>
-            <th>FK / FD</th>
-            <th>KAST</th>
+            <th data-tip={STAT_TIPS["K / D / A"]}>K / D / A</th>
+            <th data-tip={STAT_TIPS["ACS"]}>ACS</th>
+            <th data-tip={STAT_TIPS["ADR"]}>ADR</th>
+            <th data-tip={STAT_TIPS["HS"]}>HS</th>
+            <th data-tip={STAT_TIPS["FK / FD"]}>FK / FD</th>
+            <th data-tip={STAT_TIPS["KAST"]}>KAST</th>
           </tr>
         </thead>
         <tbody>

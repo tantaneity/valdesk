@@ -85,7 +85,7 @@ function GunTile({ weapon, gun, catalog, isSelected, onSelect }: GunTileProps) {
       <span className="label">{weapon.displayName}</span>
       <img className="gun-art" src={gunImage(weapon, gun)} alt="" />
       <span className="gun-skin">{skin?.displayName ?? weapon.displayName}</span>
-      {buddy && <img className="gun-buddy" src={buddy.displayIcon} alt={buddy.displayName} title={buddy.displayName} />}
+      {buddy && <img className="gun-buddy" src={buddy.displayIcon} alt={buddy.displayName} data-tip={buddy.displayName} />}
     </button>
   );
 }
@@ -129,7 +129,7 @@ function GunEditor({ weapon, gun, loadout, catalog, favorites, onToggleFavorite,
               <button
                 key={chroma.uuid}
                 className={chroma.uuid === gun.chromaId ? "swatch selected" : "swatch"}
-                title={chroma.displayName}
+                data-tip={chroma.displayName}
                 onClick={() => onChange({ ...gun, chromaId: chroma.uuid })}
               >
                 {chroma.swatch ? <img src={chroma.swatch} alt="" /> : <span>1</span>}
@@ -146,7 +146,7 @@ function GunEditor({ weapon, gun, loadout, catalog, favorites, onToggleFavorite,
               <button
                 key={level.uuid}
                 className={level.uuid === gun.skinLevelId ? "selected" : ""}
-                title={level.displayName}
+                data-tip={level.displayName}
                 onClick={() => onChange({ ...gun, skinLevelId: level.uuid })}
               >
                 {index + 1}
@@ -179,7 +179,7 @@ function GunEditor({ weapon, gun, loadout, catalog, favorites, onToggleFavorite,
                 <button
                   className={isFavorite ? "favorite-toggle active" : "favorite-toggle"}
                   aria-label={isFavorite ? "Remove from favorites" : "Add to favorites"}
-                  title={isFavorite ? "Favorite, Randomize picks from favorites" : "Add to favorites"}
+                  data-tip={isFavorite ? "Favorite, Randomize picks from favorites" : "Add to favorites"}
                   onClick={() => onToggleFavorite(candidate.uuid)}
                 >
                   {isFavorite ? "★" : "☆"}
@@ -204,7 +204,7 @@ function GunEditor({ weapon, gun, loadout, catalog, favorites, onToggleFavorite,
                   key={levelId}
                   className={gun.buddy?.levelId === levelId ? "buddy selected" : "buddy"}
                   disabled={!isFree}
-                  title={isFree ? buddy?.displayName : `${buddy?.displayName}, already on another gun`}
+                  data-tip={isFree ? buddy?.displayName : `${buddy?.displayName}, already on another gun`}
                   onClick={() => equipBuddy(levelId)}
                 >
                   {buddy && <img src={buddy.displayIcon} alt={buddy.displayName} />}
@@ -228,7 +228,7 @@ function CardPicker({ loadout, catalog, onChange }: { loadout: Loadout; catalog:
           <button
             key={card.uuid}
             className={card.uuid === loadout.cardId ? "pick selected" : "pick"}
-            title={card.displayName}
+            data-tip={card.displayName}
             onClick={() => onChange({ ...loadout, cardId: card.uuid })}
           >
             <img src={card.smallArt} alt="" />
@@ -275,7 +275,7 @@ function SprayPicker({ slot, loadout, catalog, onChange }: { slot: number; loado
           <button
             key={spray.uuid}
             className={spray.uuid === equipped ? "pick selected" : "pick"}
-            title={spray.displayName}
+            data-tip={spray.displayName}
             onClick={() => choose(spray.uuid)}
           >
             <img src={spray.fullTransparentIcon ?? spray.displayIcon ?? ""} alt="" />
@@ -292,7 +292,7 @@ function SpraysCard({ loadout, catalog, onOpen }: { loadout: Loadout; catalog: C
         {Array.from({ length: SPRAY_SLOTS }, (_, slot) => {
           const spray = catalog.sprays.get(loadout.expressions[slot]?.assetId ?? "");
           return (
-            <button key={slot} className="spray-slot" title={spray?.displayName ?? "Empty"} onClick={() => onOpen(slot)}>
+            <button key={slot} className="spray-slot" data-tip={spray?.displayName ?? "Empty"} onClick={() => onOpen(slot)}>
               {spray ? <img src={spray.fullTransparentIcon ?? spray.displayIcon ?? ""} alt="" /> : <span className="muted">Empty</span>}
             </button>
           );
@@ -330,7 +330,7 @@ function PresetsCard({ puuid, loadout, onApply, onRandomize }: PresetsCardProps)
     <Card
       title="Presets"
       action={
-        <button className="text-button" onClick={onRandomize} title="Random owned skin and variant on every gun, favorites first">
+        <button className="text-button" onClick={onRandomize} data-tip="Random owned skin and variant on every gun, favorites first">
           Randomize
         </button>
       }
@@ -437,7 +437,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
       <div className="columns columns-wide-left">
         <Card title="Identity" action={<span className="muted">{status}</span>}>
           <div className="identity-loadout">
-            <button className="identity-card" onClick={() => setDrawer({ kind: "card" })} title="Change card">
+            <button className="identity-card" onClick={() => setDrawer({ kind: "card" })} data-tip="Change card">
               <PlayerCardArt cardId={loadout.cardId} variant="wideArt" />
             </button>
             <div>
