@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   AsyncContent,
   Card,
+  CountUp,
   Icon,
   IconButton,
   PlayerCardArt,
@@ -256,9 +257,9 @@ function LiveHero({ data }: { data: LiveMatchData }) {
         {call ? (
           <div className="live-call" key={`${call.score.ally}:${call.score.enemy}`}>
             <div className="live-score">
-              <b className="gain">{call.score.ally}</b>
+              <b className="gain"><CountUp text={String(call.score.ally)} /></b>
               <i>:</i>
-              <b className="drop">{call.score.enemy}</b>
+              <b className="drop"><CountUp text={String(call.score.enemy)} /></b>
             </div>
             <div className="live-call-text">
               <span className="label">Next round</span>

@@ -1,4 +1,4 @@
-import { AsyncContent, Card, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
+import { AsyncContent, Card, CountUp, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
 import { formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
@@ -240,9 +240,9 @@ function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
         </div>
         <div className="live-call">
           <div className="live-score">
-            <b className="gain">{focus.roundsWon}</b>
+            <b className="gain"><CountUp text={String(focus.roundsWon)} /></b>
             <i>:</i>
-            <b className="drop">{focus.roundsLost}</b>
+            <b className="drop"><CountUp text={String(focus.roundsLost)} /></b>
           </div>
           <div className="live-call-text">
             <span className="label">{isOwn ? "Your game" : "Their game"}</span>

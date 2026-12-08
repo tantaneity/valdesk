@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import type { AsyncState } from "../hooks";
@@ -256,3 +256,57 @@ export function resetTilt(event: MouseEvent<HTMLElement>) {
 
 export const tierStyle = (color: string | undefined): CSSProperties | undefined =>
   color ? ({ "--tier": `#${color.slice(0, 6)}` } as CSSProperties) : undefined;
+
+const COUNT_UP_MS = 700;
+const NUMBER_TOKEN = /\d[\d,]*(?:\.\d+)?/g;
+const easeOut = (progress: number) => 1 - (1 - progress) ** 3;
+
+function scaleToken(token: string, factor: number): string {
+  const decimals = token.split(".")[1]?.length ?? 0;
+  const value = Number(token.replace(/,/g, "")) * factor;
+  return token.includes(",")
+    ? value.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    : value.toFixed(decimals);
+}
+
+export function CountUp({ text }: { text: string }) {
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setProgress(1);
+      return;
+    }
+    let frame = 0;
+    const startedAt = performance.now();
+    const step = (now: number) => {
+      const elapsed = Math.min(1, (now - startedAt) / COUNT_UP_MS);
+      setProgress(elapsed);
+      if (elapsed < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [text]);
+  if (progress >= 1) return <>{text}</>;
+  return <>{text.replace(NUMBER_TOKEN, (token) => scaleToken(token, easeOut(progress)))}</>;
+}
+
+export interface Figure {
+  label: string;
+  value: string;
+  hint?: string;
+}
+
+export function Figures({ figures, isCompact = false }: { figures: readonly Figure[]; isCompact?: boolean }) {
+  return (
+    <div className={isCompact ? "summary-strip compact" : "summary-strip"}>
+      {figures.map((figure) => (
+        <div key={figure.label} data-tip={figure.hint}>
+          <strong>
+            <CountUp text={figure.value} />
+          </strong>
+          <span className="label">{figure.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-import { AsyncContent, QueueName, TabSections } from "../components/ui";
+import { AsyncContent, Figures, QueueName, TabSections } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -55,14 +55,7 @@ function SummaryStrip({ matches }: { matches: MatchRow[] }) {
     },
   ];
   return (
-    <div className="summary-strip">
-      {figures.map((figure) => (
-        <div key={figure.label}>
-          <strong>{figure.value}</strong>
-          <span className="label">{figure.label}</span>
-        </div>
-      ))}
-    </div>
+    <Figures figures={figures} />
   );
 }
 

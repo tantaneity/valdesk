@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import "./App.css";
 import { PlayerSearch } from "./components/PlayerSearch";
-import { Icon, PlayerCardArt } from "./components/ui";
+import { Icon, PlayerCardArt, RankBadge, RankName } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
 import { SUPPORT_URL } from "./constants";
 import {
@@ -58,6 +58,7 @@ const FIRST_RANKED_TIER = 3;
 const TIER_COLOR_HEX_LENGTH = 6;
 const ACCENT_PROPERTY = "--accent";
 const ACCENT_STORAGE_KEY = "valdesk.accent";
+const TIER_STORAGE_KEY = "valdesk.tier";
 
 export function applyStoredAccent() {
   const stored = localStorage.getItem(ACCENT_STORAGE_KEY);
@@ -86,33 +87,62 @@ function withViewTransition(update: () => void) {
   document.startViewTransition(() => flushSync(update));
 }
 
-function RankAccent({ onSettled }: { onSettled: () => void }) {
+interface RankAccentProps {
+  onSettled: () => void;
+  onPromoted: (tier: number) => void;
+}
+
+function RankAccent({ onSettled, onPromoted }: RankAccentProps) {
   const client = useRiotClient();
-  const rankColor = useAsync(async () => {
+  const { dataVersion } = useSync();
+  const rank = useAsync(async () => {
     const [history, tiers] = await Promise.all([client.getRankedHistory(), fetchCompetitiveTiers()]);
     const tier = history[0]?.tierAfter ?? 0;
     const color = tiers.get(tier)?.color;
-    return tier >= FIRST_RANKED_TIER && color ? `#${color.slice(0, TIER_COLOR_HEX_LENGTH)}` : null;
-  }, [client]);
+    return { tier, color: tier >= FIRST_RANKED_TIER && color ? `#${color.slice(0, TIER_COLOR_HEX_LENGTH)}` : null };
+  }, [client, dataVersion]);
 
   useEffect(() => {
-    if (rankColor.isLoading) return;
-    if (rankColor.error) {
+    if (rank.isLoading) return;
+    if (!rank.data) {
       onSettled();
       return;
     }
     const root = document.documentElement.style;
-    if (rankColor.data) {
-      root.setProperty(ACCENT_PROPERTY, rankColor.data);
-      localStorage.setItem(ACCENT_STORAGE_KEY, rankColor.data);
+    if (rank.data.color) {
+      root.setProperty(ACCENT_PROPERTY, rank.data.color);
+      localStorage.setItem(ACCENT_STORAGE_KEY, rank.data.color);
     } else {
       root.removeProperty(ACCENT_PROPERTY);
       localStorage.removeItem(ACCENT_STORAGE_KEY);
     }
+    const storedTier = Number(localStorage.getItem(TIER_STORAGE_KEY) ?? 0);
+    if (storedTier >= FIRST_RANKED_TIER && rank.data.tier > storedTier) onPromoted(rank.data.tier);
+    localStorage.setItem(TIER_STORAGE_KEY, String(rank.data.tier));
     onSettled();
-  }, [rankColor.data, rankColor.error, rankColor.isLoading]);
+  }, [rank.data, rank.isLoading]);
 
   return null;
+}
+
+function RankUpBurst({ tier, onDone }: { tier: number; onDone: () => void }) {
+  return (
+    <div
+      className="rank-up"
+      role="status"
+      onClick={onDone}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) onDone();
+      }}
+    >
+      <div className="rank-up-ring" />
+      <RankBadge tier={tier} size="large" />
+      <span className="label">Rank up</span>
+      <strong>
+        <RankName tier={tier} />
+      </strong>
+    </div>
+  );
 }
 
 function KeptView({ isActive, children }: { isActive: boolean; children: ReactNode }) {
@@ -262,6 +292,7 @@ export default function App() {
   const [details, setDetails] = useState<Detail[]>([]);
   const [visitedRoutes, setVisitedRoutes] = useState<RouteId[]>(["profile"]);
   const [isAccentReady, setIsAccentReady] = useState(false);
+  const [promotedTier, setPromotedTier] = useState<number | null>(null);
   const navigator = {
     open: (detail: Detail) => withViewTransition(() => setDetails((stack) => [...stack, detail])),
     back: () => withViewTransition(() => setDetails((stack) => stack.slice(0, -1))),
@@ -291,7 +322,8 @@ export default function App() {
         <NavigatorContext.Provider value={navigator}>
         <div className="app">
           <Splash isDone={connection !== null && isAccentReady} />
-          {connection && <RankAccent onSettled={() => setIsAccentReady(true)} />}
+          {connection && <RankAccent onSettled={() => setIsAccentReady(true)} onPromoted={setPromotedTier} />}
+          {promotedTier !== null && <RankUpBurst tier={promotedTier} onDone={() => setPromotedTier(null)} />}
           <aside className="sidebar">
             <div className="wordmark">
               valdesk<span>.</span>

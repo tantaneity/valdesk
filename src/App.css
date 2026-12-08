@@ -3391,3 +3391,82 @@ nav {
 .hero-content {
   max-width: 72%;
 }
+
+.rank-up {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  background: radial-gradient(500px 340px at 50% 48%, var(--accent-soft), color-mix(in srgb, var(--paper) 94%, transparent) 75%);
+  cursor: pointer;
+  animation: rank-up-life 3.2s ease both;
+}
+
+@keyframes rank-up-life {
+  0% {
+    opacity: 0;
+  }
+  10%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.rank-up .rank-badge-large {
+  width: 150px;
+  height: 150px;
+  filter: drop-shadow(0 0 36px var(--accent-glow));
+  animation: rank-up-badge 0.9s var(--ease-out) both;
+}
+
+@keyframes rank-up-badge {
+  from {
+    opacity: 0;
+    transform: scale(0.4) rotate(-12deg);
+  }
+  60% {
+    transform: scale(1.12) rotate(2deg);
+  }
+}
+
+.rank-up strong {
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--accent);
+  animation: rise 0.6s 0.25s var(--ease-out) both;
+}
+
+.rank-up .label {
+  margin-top: 8px;
+  animation: rise 0.6s 0.15s var(--ease-out) both;
+}
+
+.rank-up-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 180px;
+  height: 180px;
+  margin: -150px 0 0 -90px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  animation: rank-up-ring 1.4s var(--ease-out) both;
+}
+
+@keyframes rank-up-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}

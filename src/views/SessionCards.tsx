@@ -1,4 +1,4 @@
-import { AsyncContent, Card } from "../components/ui";
+import { AsyncContent, Card, Figures } from "../components/ui";
 import { formatDecimal, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchCompetitiveTiers } from "../riot/content";
@@ -60,14 +60,7 @@ export function SessionCard() {
           return (
             <>
               <p className="muted">Last game {formatRelative(session[0].startedAt)}</p>
-              <div className="summary-strip compact">
-                {figures.map((figure) => (
-                  <div key={figure.label}>
-                    <strong>{figure.value}</strong>
-                    <span className="label">{figure.label}</span>
-                  </div>
-                ))}
-              </div>
+              <Figures figures={figures} isCompact />
               <div className="session-games">
                 {[...session].reverse().map((match) => (
                   <button

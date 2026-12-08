@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import { AsyncContent, Card } from "../components/ui";
+import { AsyncContent, Card, Figures } from "../components/ui";
 import { formatClock, formatDecimal, formatNumber, formatPercent, formatSignedPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchMapsByUrl } from "../riot/content";
@@ -36,14 +36,7 @@ function Headline({ report, impact }: { report: CoachReport; impact: Impact }) {
     { label: "rounds learned from", value: formatNumber(report.quality.rounds), hint: `${report.quality.matches} matches` },
   ];
   return (
-    <div className="summary-strip">
-      {figures.map((figure) => (
-        <div key={figure.label} title={figure.hint}>
-          <strong>{figure.value}</strong>
-          <span className="label">{figure.label}</span>
-        </div>
-      ))}
-    </div>
+    <Figures figures={figures} />
   );
 }
 

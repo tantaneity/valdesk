@@ -1,4 +1,4 @@
-import { AsyncContent, Card, Legend, TabSections } from "../components/ui";
+import { AsyncContent, Card, Figures, Legend, TabSections } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -133,14 +133,7 @@ function Headline({ stats }: { stats: RoundStats }) {
     { label: "clutches won", value: `${clutchesWon} / ${clutchAttempts}`, hint: "last alive with enemies standing" },
   ];
   return (
-    <div className="summary-strip">
-      {figures.map((figure) => (
-        <div key={figure.label} title={figure.hint}>
-          <strong>{figure.value}</strong>
-          <span className="label">{figure.label}</span>
-        </div>
-      ))}
-    </div>
+    <Figures figures={figures} />
   );
 }
 
