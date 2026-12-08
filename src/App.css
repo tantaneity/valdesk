@@ -2935,3 +2935,79 @@ nav {
 .match-hero .live-call-text strong {
   text-transform: none;
 }
+
+.summary-strip {
+  gap: 12px;
+  border: 0;
+}
+
+.summary-strip > div {
+  position: relative;
+  gap: 6px;
+  padding: 16px 18px;
+  overflow: hidden;
+  background: linear-gradient(160deg, var(--accent-faint), transparent 60%), var(--paper-raised);
+  border-radius: 10px;
+  animation: rise 0.45s var(--ease-out) both;
+  transition: transform 0.15s ease;
+}
+
+.summary-strip > div:hover {
+  transform: translateY(-2px);
+}
+
+.summary-strip > div::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent);
+  opacity: 0.7;
+}
+
+.summary-strip > div:nth-child(2) { animation-delay: 40ms; }
+.summary-strip > div:nth-child(3) { animation-delay: 80ms; }
+.summary-strip > div:nth-child(4) { animation-delay: 120ms; }
+.summary-strip > div:nth-child(5) { animation-delay: 160ms; }
+.summary-strip > div:nth-child(6) { animation-delay: 200ms; }
+
+.summary-strip strong {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.summary-strip.compact > div {
+  padding: 12px 14px;
+}
+
+.stats-scope {
+  font-size: 13px;
+}
+
+.swatch-tick {
+  width: 3px !important;
+  height: 12px !important;
+  background: var(--accent);
+}
+
+.swatch-accent {
+  height: 3px !important;
+  background: var(--accent);
+}
+
+.swatch-dash {
+  height: 0 !important;
+  border-top: 2px dashed var(--muted);
+  border-radius: 0 !important;
+}
+
+.swatch-hollow {
+  border-radius: 50% !important;
+  border: 1.5px solid var(--ink-soft);
+}
+
+.legend .swatch-gain,
+.legend .swatch-hollow {
+  border-radius: 50%;
+}

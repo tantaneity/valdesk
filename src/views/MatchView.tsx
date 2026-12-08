@@ -1,7 +1,4 @@
-import { useState } from "react";
-import type { ReactNode } from "react";
-
-import { AsyncContent, Card, Legend, QueueName, RankBadge, RankName, Tabs } from "../components/ui";
+import { AsyncContent, Card, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
 import { formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
@@ -34,7 +31,6 @@ const MATCH_TABS = [
   { id: "economy", label: "Economy" },
   { id: "duels", label: "Duels" },
 ] as const;
-type MatchTab = (typeof MATCH_TABS)[number]["id"];
 const BUY_NAMES: Record<Buy, string> = { pistol: "pistol", eco: "eco", half: "half buy", full: "full buy" };
 
 function describeRound(round: RoundFacts): string {
@@ -266,18 +262,6 @@ function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
   );
 }
 
-function MatchTabs({ tabs, children }: { tabs: readonly { id: MatchTab; label: string }[]; children: (tab: MatchTab) => ReactNode }) {
-  const [active, setActive] = useState<MatchTab>("scoreboard");
-  return (
-    <>
-      <Tabs options={tabs} active={active} onChange={setActive} />
-      <div className="stack tab-panel" key={active}>
-        {children(active)}
-      </div>
-    </>
-  );
-}
-
 function splitTeams(players: MatchRow[], focusPuuid: string): MatchRow[][] {
   const focusTeam = players.find((player) => player.puuid === focusPuuid)?.teamId;
   const teams = new Map<string, MatchRow[]>();
@@ -322,7 +306,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
               agent={agentsById.get(focus.agentId)}
               isOwn={focusPuuid === client.puuid}
             />
-            <MatchTabs tabs={tabs}>
+            <TabSections options={tabs}>
               {(tab) => {
                 if (tab === "rounds") return <RoundTimeline rounds={rounds.rounds} />;
                 if (tab === "economy") return <EconomyChart rounds={rounds.rounds} />;
@@ -340,7 +324,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
                   />
                 ));
               }}
-            </MatchTabs>
+            </TabSections>
           </div>
         );
       }}

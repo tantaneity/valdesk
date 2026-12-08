@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ReactNode } from "react";
 
 import type { AsyncState } from "../hooks";
@@ -215,5 +216,23 @@ export function Legend({ items }: { items: readonly LegendItem[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+interface TabSectionsProps<T extends string> {
+  options: readonly TabOption<T>[];
+  children: (tab: T) => ReactNode;
+}
+
+export function TabSections<T extends string>({ options, children }: TabSectionsProps<T>) {
+  const [active, setActive] = useState<T>(options[0].id);
+  const current = options.some((option) => option.id === active) ? active : options[0].id;
+  return (
+    <>
+      <Tabs options={options} active={current} onChange={setActive} />
+      <div className="stack tab-panel" key={current}>
+        {children(current)}
+      </div>
+    </>
   );
 }

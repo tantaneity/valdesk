@@ -1,4 +1,4 @@
-import { AsyncContent, Card } from "../components/ui";
+import { AsyncContent, Card, Legend, TabSections } from "../components/ui";
 import { COMPETITIVE_QUEUE } from "../constants";
 import { formatDecimal, formatPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
@@ -17,6 +17,23 @@ const AXIS_LABEL_OFFSET = 4;
 const ROUNDS_PER_HUNDRED = 100;
 const WEAPON_ROWS = 8;
 const STAT_MATCH_LIMIT = 200;
+const STATS_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "economy", label: "Economy & clutches" },
+  { id: "weapons", label: "Weapons & teammates" },
+  { id: "maps", label: "Maps" },
+] as const;
+const RATE_LEGEND = [
+  { swatch: "gain", label: "Above your usual round win rate" },
+  { swatch: "drop", label: "Below it" },
+  { swatch: "tick", label: "Tick marks your usual rate" },
+] as const;
+const TREND_LEGEND = [
+  { swatch: "accent", label: `${TREND_WINDOW} game average` },
+  { swatch: "dash", label: "Your mean" },
+  { swatch: "gain", label: "Win" },
+  { swatch: "hollow", label: "Loss" },
+] as const;
 
 const TALLY_LABELS: Record<string, string> = {
   attack: "Attack",
@@ -207,10 +224,7 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
           </circle>
         ))}
       </svg>
-      <figcaption className="muted">
-        ACS in your last {games.length} ranked games, oldest on the left. The line is a {TREND_WINDOW} game average,
-        the dashes your mean of {formatDecimal(overall, 0)}. Filled dots are wins.
-      </figcaption>
+      <Legend items={TREND_LEGEND} />
     </figure>
   );
 }
@@ -344,42 +358,66 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
         const ranked = matches.filter((match) => match.queueId === COMPETITIVE_QUEUE);
         return (
           <div className="stack">
-            <p className="muted stats-scope">
-              {stats.rounds} rounds from {stats.matches} ranked matches. Green means above your usual{" "}
-              {formatPercent(baseline)} round win rate, the tick on each bar marks it.
-            </p>
             <Headline stats={stats} />
-            <div className="columns">
-              <Card title="Sides">
-                <RateTable rows={toRows(stats.sides, TALLY_LABELS)} baseline={baseline} />
-              </Card>
-              <Card title="Opening duel">
-                <RateTable rows={toRows(stats.openings, TALLY_LABELS)} baseline={baseline} />
-              </Card>
-              <Card title="Economy">
-                <RateTable rows={toRows(stats.economy, TALLY_LABELS, TALLY_HINTS)} baseline={baseline} />
-              </Card>
-              <Card title="Clutches">
-                <RateTable
-                  rows={stats.clutches.map((tally) => ({ ...tally, label: `1v${tally.key}` }))}
-                  baseline={null}
-                  unit="won"
-                />
-              </Card>
-              <Card title="Multikill rounds">
-                <MultikillGrid stats={stats} />
-              </Card>
-              <Card title="Kills by weapon">
-                <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
-              </Card>
-              <TeammatesCard puuid={puuid} />
-            </div>
-            <Card title="Maps">
-              <MapsTable maps={stats.maps} matches={ranked} mapsByUrl={mapsByUrl} baseline={baseline} />
-            </Card>
-            <Card title="Form">
-              <TrendChart matches={ranked} />
-            </Card>
+            <p className="muted stats-scope">
+              {stats.rounds} rounds from {stats.matches} ranked matches · usual round win rate {formatPercent(baseline)}
+            </p>
+            <TabSections options={STATS_TABS}>
+              {(tab) => {
+                if (tab === "economy")
+                  return (
+                    <div className="columns">
+                      <Card title="Economy">
+                        <RateTable rows={toRows(stats.economy, TALLY_LABELS, TALLY_HINTS)} baseline={baseline} />
+                        <Legend items={RATE_LEGEND} />
+                      </Card>
+                      <div className="column">
+                        <Card title="Clutches">
+                          <RateTable
+                            rows={stats.clutches.map((tally) => ({ ...tally, label: `1v${tally.key}` }))}
+                            baseline={null}
+                            unit="won"
+                          />
+                        </Card>
+                        <Card title="Multikill rounds">
+                          <MultikillGrid stats={stats} />
+                        </Card>
+                      </div>
+                    </div>
+                  );
+                if (tab === "weapons")
+                  return (
+                    <div className="columns">
+                      <Card title="Kills by weapon">
+                        <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
+                      </Card>
+                      <TeammatesCard puuid={puuid} />
+                    </div>
+                  );
+                if (tab === "maps")
+                  return (
+                    <Card title="Maps">
+                      <MapsTable maps={stats.maps} matches={ranked} mapsByUrl={mapsByUrl} baseline={baseline} />
+                    </Card>
+                  );
+                return (
+                  <>
+                    <Card title="Form">
+                      <TrendChart matches={ranked} />
+                    </Card>
+                    <div className="columns">
+                      <Card title="Sides">
+                        <RateTable rows={toRows(stats.sides, TALLY_LABELS)} baseline={baseline} />
+                        <Legend items={RATE_LEGEND} />
+                      </Card>
+                      <Card title="Opening duel">
+                        <RateTable rows={toRows(stats.openings, TALLY_LABELS)} baseline={baseline} />
+                      </Card>
+                    </div>
+                  </>
+                );
+              }}
+            </TabSections>
           </div>
         );
       }}
