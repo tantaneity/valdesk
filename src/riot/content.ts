@@ -4,6 +4,7 @@ export interface SkinLevel {
   uuid: string;
   displayName: string;
   displayIcon: string | null;
+  streamedVideo: string | null;
 }
 
 export interface Chroma {

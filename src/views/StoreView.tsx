@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 
-import { AsyncContent, Card, CurrencyAmount, IconButton } from "../components/ui";
+import { AsyncContent, Card, CurrencyAmount, IconButton, resetTilt, tierStyle, tiltTowardPointer } from "../components/ui";
 import { CURRENCY } from "../constants";
 import { formatDuration, formatMatchDate, formatNumber } from "../format";
 import { useAsync, useRiotClient } from "../hooks";
@@ -58,14 +58,28 @@ interface OfferTileProps {
   onToggleWish: (skinId: string) => void;
 }
 
+function previewVideo(skin: Skin | undefined): string | null {
+  if (!skin) return null;
+  const levelVideo = [...skin.levels].reverse().find((level) => level.streamedVideo)?.streamedVideo;
+  return levelVideo ?? null;
+}
+
 function OfferTile({ offer, catalog, isWished, onToggleWish }: OfferTileProps) {
+  const [isHovered, setIsHovered] = useState(false);
   const skin = catalog.skinByLevel.get(offer.itemId);
+  const video = previewVideo(skin);
   const tier = skin?.contentTierUuid ? catalog.tiers.get(skin.contentTierUuid) : undefined;
   const hasDiscount = offer.discountedCost !== null;
   return (
     <article
       className={isWished ? "offer wished" : "offer"}
-      style={tier ? { background: `#${tier.highlightColor}` } : undefined}
+      style={tierStyle(tier?.highlightColor)}
+      onMouseMove={tiltTowardPointer}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={(event) => {
+        resetTilt(event);
+        setIsHovered(false);
+      }}
     >
       <span className="offer-tier">
         {tier && <img src={tier.displayIcon} alt="" />}
@@ -80,7 +94,10 @@ function OfferTile({ offer, catalog, isWished, onToggleWish }: OfferTileProps) {
           {isWished ? "♥" : "♡"}
         </button>
       )}
-      <div className="offer-art">{skin?.levels[0]?.displayIcon && <img src={skin.levels[0].displayIcon} alt="" />}</div>
+      <div className="offer-art">
+        {skin?.levels[0]?.displayIcon && <img src={skin.levels[0].displayIcon} alt="" />}
+        {isHovered && video && <video className="offer-video" src={video} autoPlay muted loop playsInline />}
+      </div>
       <div className="offer-info">
         <span>{skin?.displayName ?? " "}</span>
         <span className="offer-price">

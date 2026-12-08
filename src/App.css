@@ -3270,3 +3270,98 @@ nav {
     transform: translateX(250%);
   }
 }
+
+.offer {
+  --tier: var(--muted);
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  --glare-x: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--tier) 38%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--tier) 14%, var(--paper-sunk)), var(--paper-sunk));
+  border: 1px solid color-mix(in srgb, var(--tier) 30%, transparent);
+  transform: perspective(700px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    transform 0.2s var(--ease-out),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.offer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(260px circle at var(--glare-x) 30%, rgba(255, 255, 255, 0.1), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.offer:hover {
+  transform: perspective(700px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateY(-3px);
+  border-color: color-mix(in srgb, var(--tier) 70%, transparent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.4),
+    0 0 26px color-mix(in srgb, var(--tier) 30%, transparent);
+}
+
+.offer:hover::after {
+  opacity: 1;
+}
+
+.offer-art {
+  position: relative;
+}
+
+.offer-art img {
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+  transition: transform 0.3s var(--ease-out);
+}
+
+.offer:hover .offer-art img {
+  transform: scale(1.06);
+}
+
+.offer-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: fade 0.4s ease both;
+}
+
+.offer-tier img {
+  filter: drop-shadow(0 0 6px var(--tier));
+}
+
+.offer.wished {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 22px var(--accent-glow);
+}
+
+.gun-tile {
+  --tier: var(--muted);
+  --tilt-x: 0deg;
+  --tilt-y: 0deg;
+  background:
+    radial-gradient(110% 80% at 50% 0%, color-mix(in srgb, var(--tier) 22%, transparent), transparent 70%),
+    var(--paper-sunk);
+  border: 1px solid color-mix(in srgb, var(--tier) 22%, transparent);
+  transform: perspective(600px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y));
+  transition:
+    transform 0.2s var(--ease-out),
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.gun-tile:hover {
+  transform: perspective(600px) rotateX(var(--tilt-x)) rotateY(var(--tilt-y)) translateY(-2px);
+  border-color: color-mix(in srgb, var(--tier) 65%, transparent);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--tier) 25%, transparent);
+}
+
+.gun-tile .gun-art {
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+}

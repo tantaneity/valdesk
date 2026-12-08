@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
-import { AsyncContent, Card, PlayerCardArt } from "../components/ui";
+import { AsyncContent, Card, PlayerCardArt, resetTilt, tierStyle, tiltTowardPointer } from "../components/ui";
 import { formatRelative } from "../format";
 import { useAsync, useRiotClient } from "../hooks";
 import { ITEM_TYPE, SPRAY_SLOTS } from "../constants";
-import { fetchBuddies, fetchPlayerCards, fetchPlayerTitles, fetchSprays, fetchWeapons } from "../riot/content";
+import { fetchBuddies, fetchContentTiers, fetchPlayerCards, fetchPlayerTitles, fetchSprays, fetchWeapons } from "../riot/content";
 import type { Buddy, PlayerCard, PlayerTitle, Skin, Spray, Weapon } from "../riot/content";
 import {
   buddyByLevel,
@@ -71,11 +71,20 @@ interface GunTileProps {
 
 function GunTile({ weapon, gun, catalog, isSelected, onSelect }: GunTileProps) {
   const buddy = gun.buddy ? catalog.buddiesByLevel.get(gun.buddy.levelId) : undefined;
+  const skin = skinOf(weapon, gun);
+  const tiers = useAsync(fetchContentTiers, []);
+  const tier = tiers.data?.find((candidate) => candidate.uuid === skin?.contentTierUuid);
   return (
-    <button className={isSelected ? "gun-tile selected" : "gun-tile"} onClick={onSelect}>
+    <button
+      className={isSelected ? "gun-tile selected" : "gun-tile"}
+      style={tierStyle(tier?.highlightColor)}
+      onClick={onSelect}
+      onMouseMove={tiltTowardPointer}
+      onMouseLeave={resetTilt}
+    >
       <span className="label">{weapon.displayName}</span>
       <img className="gun-art" src={gunImage(weapon, gun)} alt="" />
-      <span className="gun-skin">{skinOf(weapon, gun)?.displayName ?? weapon.displayName}</span>
+      <span className="gun-skin">{skin?.displayName ?? weapon.displayName}</span>
       {buddy && <img className="gun-buddy" src={buddy.displayIcon} alt={buddy.displayName} title={buddy.displayName} />}
     </button>
   );

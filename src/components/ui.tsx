@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, MouseEvent, ReactNode } from "react";
 
 import type { AsyncState } from "../hooks";
 import { useAsync } from "../hooks";
@@ -236,3 +236,23 @@ export function TabSections<T extends string>({ options, children }: TabSections
     </>
   );
 }
+
+const TILT_DEGREES = 8;
+const HALF = 0.5;
+
+export function tiltTowardPointer(event: MouseEvent<HTMLElement>) {
+  const bounds = event.currentTarget.getBoundingClientRect();
+  const horizontal = (event.clientX - bounds.left) / bounds.width - HALF;
+  const vertical = (event.clientY - bounds.top) / bounds.height - HALF;
+  event.currentTarget.style.setProperty("--tilt-x", `${(-vertical * TILT_DEGREES).toFixed(2)}deg`);
+  event.currentTarget.style.setProperty("--tilt-y", `${(horizontal * TILT_DEGREES).toFixed(2)}deg`);
+  event.currentTarget.style.setProperty("--glare-x", `${((horizontal + HALF) * 100).toFixed(0)}%`);
+}
+
+export function resetTilt(event: MouseEvent<HTMLElement>) {
+  event.currentTarget.style.setProperty("--tilt-x", "0deg");
+  event.currentTarget.style.setProperty("--tilt-y", "0deg");
+}
+
+export const tierStyle = (color: string | undefined): CSSProperties | undefined =>
+  color ? ({ "--tier": `#${color.slice(0, 6)}` } as CSSProperties) : undefined;
