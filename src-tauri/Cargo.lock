@@ -4551,7 +4551,7 @@ dependencies = [
 
 [[package]]
 name = "valdesk"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "reqwest 0.12.28",
  "rusqlite",
