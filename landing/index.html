@@ -151,15 +151,6 @@ h1 em { display: block; font-style: normal; color: var(--accent); }
   inset: -36% -25% -14%;
   background: radial-gradient(ellipse 50% 45% at 50% 43%, rgb(255 90 78 / 23%), transparent);
 }
-.stage::before {
-  content: "";
-  position: absolute;
-  inset: -100px calc(50% - 50vw) 0;
-  z-index: -1;
-  background: radial-gradient(circle, rgb(255 210 196 / 19%) 0.7px, transparent 1px) center top / 18px 18px;
-  mask-image: radial-gradient(ellipse 36% 42% at 23% 35%, black, transparent),
-              radial-gradient(ellipse 36% 42% at 77% 35%, black, transparent);
-}
 .window {
   position: relative;
   overflow: hidden;
