@@ -38,6 +38,7 @@ import type {
 } from "./types";
 
 const DEMO_PUUID = "demo-player";
+const DEMO_PLAYER_CARD_ID = "ab5a453a-f726-4e04-b277-f30d56a8b152";
 const DEMO_TITLE_ID = "e3647f4c-40ce-6a9b-3be7-3987cac91aeb";
 const DAILY_PRICES = [1775, 1275, 2175, 875];
 const NIGHT_MARKET_PRICES = [2175, 1775, 1275, 1775, 875, 1275];
@@ -48,7 +49,14 @@ const CARD_PICK_STRIDE = 53;
 const HOURS_UNTIL_RESET = 13.4;
 const SECONDS_PER_HOUR = 3600;
 const RR_DELTAS = [21, -14, 18, 24, -9, 16, -19, 22, 13, -11];
-const ASCENDANT_2_TIER = 22;
+const IMMORTAL_3_TIER = 26;
+const RADIANT_TIER = 27;
+const DEMO_LOBBY_TIER_OFFSETS = [0, -1, 1, -2, 0, 1, -1, 0, -2, -1];
+const DEMO_LOBBY_RR_SPREAD = 37;
+const DEMO_RADIANT_BASE_RR = 450;
+const DEMO_LOBBY_GAMES_SPREAD = 29;
+const DEMO_LOBBY_WIN_RATE_SHIFTS = [0, -0.04, 0.02, 0.04, -0.02, 0, 0.02, -0.04, 0.04, -0.02];
+const DEMO_LOBBY_PLAYER_PATTERN = /^demo-player-(\d+)$/;
 const RR_PER_TIER = 100;
 const STARTING_RR = 47;
 const MATCH_GAP_MS = 0.75 * SECONDS_PER_HOUR * 1000;
@@ -138,7 +146,7 @@ const DEMO_ROUNDS_LOST = [7, 13, 9, 13, 4, 11, 13, 10, 13, 8, 6, 13];
 
 const DEMO_INSIGHTS: Omit<Insights, "progress"> = {
   rankedGames: 87,
-  current: { tier: ASCENDANT_2_TIER, rr: STARTING_RR },
+  current: { tier: IMMORTAL_3_TIER, rr: STARTING_RR },
   mmr: {
     gamesUsed: 30,
     winRate: 0.57,
@@ -148,8 +156,7 @@ const DEMO_INSIGHTS: Omit<Insights, "progress"> = {
     verdict: "above",
     expectedRrPerGame: 5.7,
     targets: [
-      { tier: 23, rrNeeded: 53, reachProbability: 0.97, medianGames: 9, lowGames: 4, highGames: 19 },
-      { tier: 24, rrNeeded: 153, reachProbability: 0.81, medianGames: 27, lowGames: 15, highGames: 52 },
+      { tier: RADIANT_TIER, rrNeeded: 153, reachProbability: 0.81, medianGames: 27, lowGames: 15, highGames: 52 },
     ],
   },
   tilt: {
@@ -172,29 +179,49 @@ const DEMO_INSIGHTS: Omit<Insights, "progress"> = {
 };
 
 const DEMO_LOBBY_SIZE = 10;
-const DEMO_TAG = "DEMO";
+const DEMO_SELF_NAME = "tantaneity";
+const DEMO_LOBBY_NAMES = [
+  `${DEMO_SELF_NAME}#EUW`,
+  "nightjar#EUW",
+  "kuro#7712",
+  "paperplane#lfg",
+  "lowtide#EUW",
+  "solace#EU1",
+  "drift#2049",
+  "glasswing#000",
+  "maple#owo",
+  "ember#rad",
+];
 const DEMO_HIDDEN_PLAYER = 7;
 const DEMO_TEAMS = ["Blue", "Red"] as const;
 const ACT_SEASON_TYPE = "EAresSeasonType::Act";
 const DEMO_SEASONS = [
-  { games: 112, wins: 61, actRankTier: 22, finalTier: 21 },
-  { games: 204, wins: 108, actRankTier: 21, finalTier: 21 },
-  { games: 96, wins: 47, actRankTier: 19, finalTier: 18 },
-  { games: 151, wins: 80, actRankTier: 20, finalTier: 19 },
+  { games: 112, wins: 61, actRankTier: 24, finalTier: 24 },
+  { games: 204, wins: 108, actRankTier: 25, finalTier: 25 },
+  { games: 96, wins: 54, actRankTier: 27, finalTier: 26 },
+  { games: 151, wins: 80, actRankTier: 26, finalTier: 26 },
 ];
 
 const DEMO_PARTY_MATES = [
-  { gameName: "Secret Agent", tagLine: "Riot", competitiveTier: 21, isReady: true, accountLevel: 212 },
-  { gameName: "Kayo Main", tagLine: "EUW", competitiveTier: 23, isReady: false, accountLevel: 341 },
+  { gameName: "Secret Agent", tagLine: "Riot", competitiveTier: 25, isReady: true, accountLevel: 212 },
+  { gameName: "Kayo Main", tagLine: "EUW", competitiveTier: RADIANT_TIER, isReady: false, accountLevel: 341 },
 ];
 
 function pickEvery<T>(items: T[], stride: number, count: number): T[] {
   return Array.from({ length: count }, (_, index) => items[(index * stride) % items.length]);
 }
 
-function buildRankedHistory(mapUrls: string[]): RankedUpdate[] {
-  let tier = ASCENDANT_2_TIER;
-  let rankedRating = STARTING_RR;
+function demoLobbyIndex(puuid?: string): number {
+  return Number(puuid?.match(DEMO_LOBBY_PLAYER_PATTERN)?.[1] ?? 0);
+}
+
+function demoTierOffset(lobbyIndex: number): number {
+  return DEMO_LOBBY_TIER_OFFSETS[lobbyIndex % DEMO_LOBBY_TIER_OFFSETS.length];
+}
+
+function buildRankedHistory(mapUrls: string[], lobbyIndex = 0): RankedUpdate[] {
+  let tier = Math.min(IMMORTAL_3_TIER + demoTierOffset(lobbyIndex), RADIANT_TIER);
+  let rankedRating = (STARTING_RR + lobbyIndex * DEMO_LOBBY_RR_SPREAD) % RR_PER_TIER;
   const now = Date.now();
   return RR_DELTAS.map((rankedRatingEarned, index) => {
     const update: RankedUpdate = {
@@ -289,13 +316,12 @@ export class MockRiotClient implements RiotClient {
   }
 
   async getIdentity(): Promise<PlayerIdentity> {
-    const [card] = await this.pickCards(1);
     return {
       puuid: DEMO_PUUID,
-      gameName: "tantaneity",
+      gameName: DEMO_SELF_NAME,
       tagLine: "",
       accountLevel: 287,
-      playerCardId: card.uuid,
+      playerCardId: DEMO_PLAYER_CARD_ID,
       playerTitleId: DEMO_TITLE_ID,
       levelBorderId: null,
     };
@@ -327,16 +353,36 @@ export class MockRiotClient implements RiotClient {
     return { daily, dailyResetsInSeconds: HOURS_UNTIL_RESET * SECONDS_PER_HOUR, nightMarket };
   }
 
-  async getRankedHistory(): Promise<RankedUpdate[]> {
+  async getRankedHistory(puuid?: string): Promise<RankedUpdate[]> {
     const competitiveMaps = (await fetchMaps()).filter((map) => map.tacticalDescription);
-    return buildRankedHistory(competitiveMaps.map((map) => map.mapUrl));
+    return buildRankedHistory(
+      competitiveMaps.map((map) => map.mapUrl),
+      demoLobbyIndex(puuid),
+    ).map((update) =>
+      update.tierAfter === RADIANT_TIER
+        ? { ...update, rankedRatingAfter: update.rankedRatingAfter + DEMO_RADIANT_BASE_RR }
+        : update,
+    );
   }
 
-  async getSeasons(): Promise<SeasonResult[]> {
+  async getSeasons(puuid?: string): Promise<SeasonResult[]> {
+    const lobbyIndex = demoLobbyIndex(puuid);
+    const tierOffset = demoTierOffset(lobbyIndex);
     const startedActs = (await fetchSeasons())
       .filter((season) => season.type === ACT_SEASON_TYPE && Date.parse(season.startTime) < Date.now())
       .slice(-DEMO_SEASONS.length);
-    return startedActs.map((act, index) => ({ seasonId: act.uuid, ...DEMO_SEASONS[index] }));
+    return startedActs.map((act, index) => {
+      const season = DEMO_SEASONS[index];
+      const games = season.games + ((lobbyIndex * DEMO_LOBBY_GAMES_SPREAD) % season.games);
+      const winRate = season.wins / season.games + DEMO_LOBBY_WIN_RATE_SHIFTS[lobbyIndex % DEMO_LOBBY_WIN_RATE_SHIFTS.length];
+      return {
+        seasonId: act.uuid,
+        games,
+        wins: Math.round(games * winRate),
+        actRankTier: Math.min(season.actRankTier + tierOffset, RADIANT_TIER),
+        finalTier: Math.min(season.finalTier + tierOffset, RADIANT_TIER),
+      };
+    });
   }
 
   async getParty(): Promise<Party> {
@@ -347,7 +393,7 @@ export class MockRiotClient implements RiotClient {
       tagLine: identity.tagLine,
       playerCardId: identity.playerCardId,
       accountLevel: identity.accountLevel,
-      competitiveTier: ASCENDANT_2_TIER,
+      competitiveTier: IMMORTAL_3_TIER,
       isOwner: true,
       isReady: true,
     };
@@ -468,7 +514,11 @@ export class MockRiotClient implements RiotClient {
 
   async getNames(puuids: string[]): Promise<Map<string, PlayerName>> {
     return new Map(
-      puuids.map((puuid, index) => [puuid, { gameName: `Demo Player ${index + 1}`, tagLine: DEMO_TAG }]),
+      puuids.map((puuid) => {
+        const lobbyIndex = demoLobbyIndex(puuid);
+        const [gameName, tagLine = ""] = DEMO_LOBBY_NAMES[lobbyIndex % DEMO_LOBBY_NAMES.length].split("#");
+        return [puuid, { gameName, tagLine }];
+      }),
     );
   }
 
