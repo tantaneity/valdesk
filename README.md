@@ -6,12 +6,12 @@ Sign in with your Riot account and you get the live match (ranks of both teams i
 
 Like it? [Buy me a coffee on Ko-fi](https://ko-fi.com/tantaneity).
 
-![Live](docs/screenshots/live.png)
-![Profile](docs/screenshots/profile.png)
-![Stats](docs/screenshots/stats.png)
-![Match](docs/screenshots/match.png)
-![Matches](docs/screenshots/matches.png)
-![Store](docs/screenshots/store.png)
+![Live](docs/screenshots/live.jpg)
+![Profile](docs/screenshots/profile.jpg)
+![Stats](docs/screenshots/stats.jpg)
+![Match](docs/screenshots/match.jpg)
+![Matches](docs/screenshots/matches.jpg)
+![Store](docs/screenshots/store.jpg)
 
 ```
 npm install
