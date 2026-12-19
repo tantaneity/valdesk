@@ -1,6 +1,6 @@
 # valdesk
 
-Desktop VALORANT tracker. Builds for Windows and macOS are in [Releases](../../releases).
+Desktop VALORANT tracker. Grab it at [valdesk.app](https://valdesk.app) or straight from [Releases](../../releases).
 
 Sign in with your Riot account and you get the live match (ranks of both teams in agent select and in game), your profile with rank history and an RR chart, every match stored locally with round by round stats (sides, first duels, economy, clutches, trades, KAST), the store with your wishlist and past rotations, and a loadout editor with presets. Look up anyone by Name#TAG too. The app updates itself.
 
