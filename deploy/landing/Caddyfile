@@ -1,0 +1,7 @@
+13-140-213-175.sslip.io {
+	root * /srv
+	encode zstd gzip
+	file_server
+	@static path /shots/* /fonts/*
+	header @static Cache-Control "public, max-age=604800"
+}
