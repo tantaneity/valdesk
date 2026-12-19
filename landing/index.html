@@ -22,171 +22,197 @@
   --paper-sunk: #1a1d24;
   --ink: #eeeff2;
   --ink-soft: #a9adb7;
-  --muted: #6f7581;
-  --rule: rgba(255, 255, 255, 0.07);
-  --rule-strong: rgba(255, 255, 255, 0.14);
+  --muted: #969ba6;
+  --rule: rgb(255 255 255 / 9%);
+  --rule-strong: rgb(255 255 255 / 15%);
   --accent: #ff5a4e;
-  --accent-hot: #ff7468;
-  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --accent-hot: #ff7065;
+  --accent-soft: rgb(255 90 78 / 18%);
   --page: 1120px;
+  --gutter: clamp(16px, 5vw, 56px);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --cycle-duration: 5s;
   color-scheme: dark;
-  font: 16px/1.6 Inter, system-ui, sans-serif;
+  font: 16px/1.55 Inter, system-ui, sans-serif;
   color: var(--ink);
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
 }
 
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body { margin: 0; overflow-x: clip; }
+html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; }
+main { overflow-x: clip; }
+h1, h2, h3, p { margin: 0; }
 img { display: block; max-width: 100%; height: auto; }
-a { color: inherit; }
+a { color: inherit; text-decoration: none; }
+button { padding: 0; border: 0; color: inherit; background: none; font: inherit; cursor: pointer; }
+svg { flex: none; width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.platform { fill: currentColor; stroke: none; }
+:focus-visible { outline: 2px solid var(--accent-hot); outline-offset: 4px; }
 ::selection { background: var(--accent-soft); }
-
-.wrap { width: min(var(--page), 100% - 48px); margin: 0 auto; }
+.wrap { width: min(var(--page), 100% - 2 * var(--gutter)); margin-inline: auto; }
 
 header {
   position: fixed;
   inset: 0 0 auto;
-  z-index: 40;
+  z-index: 10;
   border-bottom: 1px solid transparent;
   transition: background 0.3s, border-color 0.3s;
 }
 header.is-scrolled {
-  background: color-mix(in srgb, var(--paper) 72%, transparent);
-  backdrop-filter: blur(14px);
+  background: rgb(11 12 16 / 86%);
+  backdrop-filter: blur(18px);
   border-color: var(--rule);
 }
-header .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.logo { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-.logo img { width: 26px; height: 26px; }
-.logo b { font-size: 18px; font-weight: 700; letter-spacing: -0.03em; }
+header .wrap, nav, .logo, .version, .link, .privacy, footer { display: flex; align-items: center; }
+header .wrap { height: 76px; }
+.logo { gap: 8px; font-size: 20px; font-weight: 700; letter-spacing: -0.045em; }
+.logo img { width: 32px; margin-left: -3px; }
 .logo span { color: var(--accent); }
-nav { display: flex; align-items: center; gap: 28px; font-size: 14px; }
-nav a { color: var(--ink-soft); text-decoration: none; transition: color 0.2s; }
-nav a:hover { color: var(--ink); }
-
-.hero { position: relative; padding: 168px 0 0; text-align: center; isolation: isolate; }
-.glow {
-  position: absolute;
-  z-index: -1;
-  left: 50%;
-  top: 40px;
-  width: min(1100px, 140vw);
-  height: 700px;
-  translate: -50% 0;
-  background: radial-gradient(closest-side, var(--accent-soft), transparent);
-  filter: blur(20px);
-  pointer-events: none;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 28px;
-  padding: 5px 14px 5px 12px;
-  font-size: 13px;
+.version {
+  margin-left: 14px;
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
   color: var(--ink-soft);
-  text-decoration: none;
-  border: 1px solid var(--rule-strong);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--paper-raised) 60%, transparent);
-  transition: border-color 0.2s;
+  background: rgb(255 255 255 / 3%);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
-.badge:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
-.badge i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+nav { margin-left: auto; gap: 30px; font-size: 14px; color: var(--ink-soft); }
+.link { gap: 7px; min-height: 40px; width: fit-content; }
+.link svg { width: 16px; height: 16px; }
+nav a, .version, footer a { transition: color 0.2s; }
+nav a:hover, .version:hover, footer a:hover { color: white; }
 
+.hero { padding-top: clamp(126px, 15vh, 170px); text-align: center; isolation: isolate; }
 h1 {
-  margin: 0 auto;
-  max-width: 760px;
-  font-size: clamp(40px, 6vw, 66px);
+  font-size: min(9.9vw, 4vw + 24px, 76px);
   font-weight: 600;
-  line-height: 1.06;
-  letter-spacing: -0.04em;
+  line-height: 1.04;
+  letter-spacing: -0.058em;
+  color: #f6f6f8;
 }
 h1 .word { display: inline-block; }
-h1 em { font-style: normal; color: var(--accent); }
+h1 em { display: block; font-style: normal; color: var(--accent); }
+.lede { margin-top: 22px; font-size: clamp(16px, 2vw, 19px); letter-spacing: -0.018em; color: var(--ink-soft); }
 
-.lede { max-width: 560px; margin: 22px auto 0; font-size: 18px; color: var(--ink-soft); }
-
-.downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 36px; }
-
+.downloads { display: flex; justify-content: center; gap: 14px; margin: 32px auto 0; }
+.downloads, .privacy { position: relative; z-index: 1; }
 .button {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 13px 22px;
+  gap: 12px;
+  width: 284px;
+  padding: 13px 19px;
   overflow: hidden;
+  text-align: left;
   font-size: 15px;
   font-weight: 600;
-  text-decoration: none;
+  letter-spacing: -0.015em;
+  line-height: 1.4;
   color: var(--ink);
-  background: var(--paper-sunk);
+  background: linear-gradient(#21242c, var(--paper-sunk));
   border: 1px solid var(--rule-strong);
-  border-radius: 10px;
-  transition: transform 0.25s var(--ease-out), background 0.2s, box-shadow 0.3s;
+  border-radius: 13px;
+  box-shadow: inset 0 1px rgb(255 255 255 / 4%), 0 4px 10px rgb(0 0 0 / 16%);
+  transition: transform 0.25s var(--ease-out), border-color 0.2s, box-shadow 0.3s;
 }
-.button:hover { transform: translateY(-2px); background: #22262e; }
-.button svg { width: 18px; height: 18px; fill: currentColor; }
-.button small { font-weight: 400; color: var(--muted); }
-.button.primary { color: #fff; background: var(--accent); border-color: transparent; box-shadow: 0 10px 30px -12px var(--accent); }
-.button.primary:hover { background: var(--accent-hot); box-shadow: 0 16px 40px -12px var(--accent); }
-.button.primary small { color: rgba(255, 255, 255, 0.72); }
+.button:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / 30%); }
+.button:active { transform: translateY(0); }
+.button .platform { width: 26px; height: 26px; }
+.button small { display: block; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink-soft); margin-top: 2px; }
+.download-icon { margin-left: auto; width: 18px; height: 18px; }
+.button.primary {
+  color: #200f0c;
+  background: linear-gradient(165deg, var(--accent-hot), var(--accent) 70%);
+  border-color: rgb(255 255 255 / 19%);
+  box-shadow: inset 0 1px rgb(255 255 255 / 16%), 0 8px 30px -12px rgb(255 90 78 / 60%);
+}
+.button.primary:hover { box-shadow: 0 10px 34px -10px rgb(255 90 78 / 65%); }
+.button.primary small { color: #501e17; }
 .button.primary::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.28) 50%, transparent 60%);
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 25%) 50%, transparent 65%);
   translate: -100% 0;
 }
+.privacy { justify-content: center; gap: 7px; margin-top: 18px; color: var(--muted); font-size: 13px; }
+.privacy svg { width: 16px; height: 16px; }
 
-.release-note { margin: 16px 0 0; font-size: 13px; color: var(--muted); }
-.release-note a { color: var(--ink-soft); }
-
-.stage { margin-top: 72px; perspective: 2000px; }
+.stage { position: relative; margin-top: 62px; perspective: 2400px; }
+.glow {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: -36% -25% -14%;
+  background: radial-gradient(ellipse 50% 45% at 50% 43%, rgb(255 90 78 / 23%), transparent);
+}
+.stage::before {
+  content: "";
+  position: absolute;
+  inset: -100px calc(50% - 50vw) 0;
+  z-index: -1;
+  background: radial-gradient(circle, rgb(255 210 196 / 19%) 0.7px, transparent 1px) center top / 18px 18px;
+  mask-image: radial-gradient(ellipse 36% 42% at 23% 35%, black, transparent),
+              radial-gradient(ellipse 36% 42% at 77% 35%, black, transparent);
+}
 .window {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--rule-strong);
-  border-radius: 14px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 18px;
   background: var(--paper-raised);
   transform-origin: 50% 0;
-  box-shadow: 0 50px 120px -40px color-mix(in srgb, var(--accent) 40%, transparent), 0 24px 60px -20px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 6px rgb(255 255 255 / 3%), 0 0 0 7px rgb(255 255 255 / 6%), 0 30px 75px -22px #000;
 }
 .window-bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 4px;
-  height: 46px;
-  padding: 0 10px;
+  padding-inline: 20px 12px;
   border-bottom: 1px solid var(--rule);
-  background: #0e1014;
+  background: linear-gradient(#1b1d23, #14161b);
 }
-.window-bar .dots { display: flex; gap: 7px; margin-right: 12px; padding-left: 6px; }
-.window-bar .dots i { width: 11px; height: 11px; border-radius: 50%; background: #262a33; }
+.dots { display: flex; gap: 7px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: #41434b; }
+.screen-tabs { display: flex; gap: 4px; }
 .screen-tab {
   position: relative;
-  flex: none;
-  padding: 6px 12px;
-  font: inherit;
-  font-size: 13px;
-  color: var(--muted);
-  background: none;
-  border: 0;
-  border-radius: 6px;
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 18px;
+  height: 54px;
+  font-size: 14px;
+  color: var(--ink-soft);
   transition: color 0.2s, background 0.2s;
 }
-.screen-tab:hover { color: var(--ink); }
-.screen-tab[aria-selected="true"] { color: var(--ink); background: rgba(255, 255, 255, 0.05); }
-.screen-tab .progress { position: absolute; left: 12px; right: 12px; bottom: 1px; height: 2px; background: var(--accent); transform: scaleX(0); transform-origin: left; border-radius: 2px; }
-.screen-tab[aria-selected="true"] .progress { animation: fill var(--cycle-duration) linear forwards; }
-.window.is-paused .progress { animation-play-state: paused; }
-
+.screen-tab svg { width: 16px; height: 16px; }
+.screen-tab:hover, .screen-tab[aria-pressed="true"] { color: white; }
+.screen-tab[aria-pressed="true"] svg { color: var(--accent); }
+.screen-tab:focus-visible { outline-offset: -4px; }
+.screen-tab::after, .progress { position: absolute; inset: auto 8px 0; height: 2px; border-radius: 2px; }
+.screen-tab[aria-pressed="true"]::after { content: ""; background: rgb(255 90 78 / 27%); }
+.progress { background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.screen-tab[aria-pressed="true"] .progress { transform: scaleX(1); }
+.icon-button {
+  display: grid;
+  place-items: center;
+  justify-self: end;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  transition: color 0.2s, background 0.2s;
+}
+.icon-button:hover { color: white; background: rgb(255 255 255 / 6%); }
+.icon-button svg { width: 17px; height: 17px; }
+.cycle-toggle svg { fill: currentColor; stroke: none; }
+.cycle-toggle:not(.is-stopped) .play, .cycle-toggle.is-stopped .pause { display: none; }
 .screens { position: relative; aspect-ratio: 16 / 10; }
 .screens img {
   position: absolute;
@@ -195,26 +221,26 @@ h1 em { font-style: normal; color: var(--accent); }
   height: 100%;
   opacity: 0;
   transform: scale(1.015);
-  transition: opacity 0.7s ease, transform 1.4s var(--ease-out);
+  transition: opacity 0.65s ease, transform 1.3s var(--ease-out);
 }
-.screens img.is-active { opacity: 1; transform: none; }
+.screens img[aria-hidden="false"] { opacity: 1; transform: none; }
 
-section { padding: 140px 0 0; }
-.section-head { max-width: 560px; margin: 0 0 48px; }
-.eyebrow { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--accent); }
-h2 { margin: 0; font-size: clamp(30px, 3.6vw, 42px); font-weight: 600; line-height: 1.12; letter-spacing: -0.035em; }
-.section-head p:last-child { margin: 14px 0 0; color: var(--ink-soft); }
-
-.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+#install { margin-block: clamp(72px, 9vw, 116px) 76px; }
+h2 { font-size: clamp(28px, 3vw, 36px); line-height: 1.2; font-weight: 600; letter-spacing: -0.045em; }
+#install > p { margin-top: 10px; color: var(--ink-soft); }
+.install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-top: 28px; }
 .card {
   --spot-x: 50%;
   --spot-y: 0%;
   position: relative;
-  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: clamp(22px, 2.4vw, 32px);
   border: 1px solid var(--rule);
-  border-radius: 14px;
+  border-radius: 16px;
   background:
-    radial-gradient(400px circle at var(--spot-x) var(--spot-y), rgba(255, 255, 255, 0.045), transparent 60%),
+    radial-gradient(400px circle at var(--spot-x) var(--spot-y), rgb(255 255 255 / 4%), transparent 65%),
     var(--paper-raised);
 }
 .card::before {
@@ -232,281 +258,261 @@ h2 { margin: 0; font-size: clamp(30px, 3.6vw, 42px); font-weight: 600; line-heig
   pointer-events: none;
 }
 .card:hover::before { opacity: 1; }
-.card svg { width: 22px; height: 22px; margin-bottom: 20px; stroke: var(--accent); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; letter-spacing: -0.015em; }
-.card p { margin: 0; font-size: 15px; color: var(--ink-soft); }
+.card + .card { --order: 1; }
+h3 { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; letter-spacing: -0.025em; }
+h3 svg { width: 23px; height: 23px; }
+.card p { margin: 14px 0 22px; font-size: 15px; line-height: 1.65; color: var(--ink-soft); text-wrap: pretty; }
+.action { display: flex; align-items: center; margin-top: auto; min-height: 46px; }
+.steps { gap: 12px; font-size: 14px; }
+.steps b { padding: 7px 13px; font-weight: 600; background: var(--paper-sunk); border: 1px solid var(--rule); border-radius: 7px; }
+.steps svg { color: var(--accent); width: 18px; height: 18px; }
+.command { justify-content: space-between; width: 100%; padding: 4px 5px 4px 14px; border-radius: 9px; background: var(--paper); border: 1px solid var(--rule); }
+code { font: 13px/1.5 ui-monospace, "SF Mono", Menlo, monospace; user-select: all; overflow-wrap: anywhere; }
+.copy-success, .is-copied .copy-icon { display: none; }
+.is-copied .copy-success { display: block; color: var(--accent-hot); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-.install-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-.install-grid .card { padding: 32px; }
-.install-grid h3 { display: flex; align-items: center; gap: 10px; margin-bottom: 20px; font-size: 18px; }
-.install-grid h3 svg { margin: 0; width: 20px; height: 20px; fill: var(--ink); stroke: none; }
-.install-grid ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.install-grid li { position: relative; padding: 0 0 14px 34px; font-size: 15px; color: var(--ink-soft); counter-increment: step; }
-.install-grid li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0;
-  top: 1px;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  border-radius: 50%;
-}
-.install-grid b { color: var(--ink); font-weight: 600; }
-code { padding: 2px 6px; font: 13px ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); background: var(--paper-sunk); border: 1px solid var(--rule); border-radius: 5px; }
-
-.privacy { display: grid; grid-template-columns: 1fr 1fr; gap: 64px; }
-.privacy .section-head { margin: 0; }
-.privacy ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
-.privacy li { display: flex; justify-content: space-between; gap: 16px; padding: 15px 0; font-size: 15px; border-bottom: 1px solid var(--rule); }
-.privacy li span { color: var(--muted); text-align: right; }
-
-.finale { position: relative; margin-top: 140px; padding: 110px 0 120px; text-align: center; border-top: 1px solid var(--rule); isolation: isolate; overflow: hidden; }
-.finale .glow { top: auto; bottom: -420px; }
-.finale h2 { font-size: clamp(32px, 4.4vw, 52px); }
-.finale .lede { font-size: 17px; }
-
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; padding: 28px 0 40px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); }
+footer { justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; padding: 22px 0 36px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); }
 footer a { color: var(--ink-soft); }
+footer .link { font-weight: 600; color: var(--ink); }
+footer .link svg { color: var(--accent); }
+footer .link:hover svg { fill: var(--accent); }
 
-@keyframes fill { to { transform: scaleX(1); } }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes word-in { from { opacity: 0; translate: 0 0.35em; filter: blur(8px); } }
+@keyframes fade-up { from { opacity: 0; translate: 0 20px; } }
+@keyframes breathe { from { opacity: 0.75; scale: 0.95; } to { opacity: 1; scale: 1.05; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .reveal-ready .reveal { opacity: 0; translate: 0 24px; filter: blur(6px); transition: opacity 0.9s var(--ease-out), translate 0.9s var(--ease-out), filter 0.9s var(--ease-out); transition-delay: calc(var(--order, 0) * 80ms); }
   .reveal-ready .reveal.is-visible { opacity: 1; translate: 0 0; filter: none; }
-
   h1 .word { animation: word-in 0.9s var(--ease-out) both; animation-delay: calc(var(--order) * 60ms + 100ms); }
-  .badge, .lede, .downloads, .release-note { animation: fade-up 0.9s var(--ease-out) both; }
-  .lede { animation-delay: 0.45s; }
-  .downloads { animation-delay: 0.55s; }
-  .release-note { animation-delay: 0.65s; }
-  .badge i { animation: ping 2.4s ease-out infinite; }
+  .lede, .downloads, .privacy, .stage { animation: fade-up 0.9s var(--ease-out) both; }
+  .lede { animation-delay: 0.35s; }
+  .downloads { animation-delay: 0.45s; }
+  .privacy { animation-delay: 0.55s; }
   .glow { animation: breathe 9s ease-in-out infinite alternate; }
-  .stage { animation: fade-up 1.2s 0.7s var(--ease-out) both; }
-  .window { transform: rotateX(var(--tilt, 14deg)) scale(var(--shrink, 0.96)); will-change: transform; }
+  .stage { animation-delay: 0.6s; }
+  .window { transform: rotateX(var(--tilt)) scale(var(--shrink)); }
   .button.primary:hover::after { translate: 100% 0; transition: translate 0.8s var(--ease-out); }
+  .screen-tab[aria-pressed="true"] .progress { animation: fill var(--cycle-duration) linear both; }
+  .window.is-paused .progress { animation-play-state: paused; }
 }
 
-@keyframes word-in { from { opacity: 0; translate: 0 0.35em; filter: blur(8px); } }
-@keyframes fade-up { from { opacity: 0; translate: 0 20px; } }
-@keyframes breathe { from { opacity: 0.75; scale: 0.95; } to { opacity: 1; scale: 1.05; } }
-@keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+  .button:hover { transform: none; }
+  .cycle-toggle, .card::before { display: none; }
+}
 
-@media (max-width: 900px) {
-  .cards { grid-template-columns: 1fr 1fr; }
-  .install-grid, .privacy { grid-template-columns: 1fr; gap: 32px; }
+@media (max-width: 940px) {
+  .screen-tab { padding-inline: 12px; }
+  .window-bar { padding-inline: 12px 6px; }
+  .install-grid { grid-template-columns: 1fr; }
+  footer p { order: 1; width: 100%; }
+}
+@media (max-width: 760px) {
+  .screen-tab svg, .dots { display: none; }
+  .window-bar { display: flex; padding-inline: 5px; }
+  .screen-tabs { flex: 1; gap: 0; }
+  .screen-tab { flex: 1; padding: 0; height: 44px; }
+  .button { padding-inline: 14px; gap: 9px; }
 }
 @media (max-width: 600px) {
-  nav a:not(:last-child) { display: none; }
-  .hero { padding-top: 120px; }
-  .cards { grid-template-columns: 1fr; }
-  .button { width: 100%; justify-content: center; }
-  .window-bar .dots { display: none; }
-  .window-bar { overflow-x: auto; scrollbar-width: none; }
-  section { padding-top: 100px; }
+  header .wrap { height: 62px; }
+  .logo { font-size: 18px; gap: 6px; }
+  .logo img { width: 28px; }
+  .version { margin-left: 9px; font-size: 11px; padding: 2px 6px; }
+  nav { font-size: 13px; gap: 18px; }
+  .hero { padding-top: 108px; }
+  h1 { letter-spacing: -0.055em; line-height: 1.09; }
+  .lede { margin: 16px auto 0; max-width: 28ch; text-wrap: balance; }
+  .downloads { margin-top: 26px; gap: 10px; max-width: 380px; }
+  .button { flex: 1; width: auto; padding: 12px 14px; gap: 9px; }
+  .button small { font-size: 11px; }
+  .format { display: none; }
+  .button .platform { width: 23px; height: 23px; }
+  .download-icon { width: 16px; height: 16px; }
+  .button .prefix { position: absolute; clip-path: inset(50%); white-space: nowrap; }
+  .privacy { font-size: 12px; margin-top: 16px; gap: 5px; }
+  .stage { margin-top: 44px; }
+  .window { border-radius: 11px; box-shadow: 0 0 0 4px rgb(255 255 255 / 5%), 0 18px 42px -14px #000; }
+  .screen-tab { font-size: 12px; }
+  .screen-tab::after, .progress { inset-inline: 5px; }
+  #install { margin-bottom: 48px; }
+  #install > p, .card p { font-size: 14px; }
+  .install-grid { margin-top: 20px; gap: 14px; }
+  .card { padding: 20px; }
+  .command { padding-left: 9px; }
+  code { font-size: clamp(11px, 3vw, 13px); }
+  footer { font-size: 12px; gap: 12px; }
+}
+@media (max-width: 370px) {
+  nav svg { display: none; }
+  .button { padding-inline: 8px; font-size: 14px; gap: 5px; }
+  .button .platform { width: 20px; height: 20px; }
+  .screen-tab { font-size: 11px; }
+  .privacy { font-size: 11px; }
+  .version { display: none; }
 }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="windows" d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/>
+    <path id="mac" d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.8-1.1-2.9-4zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/>
+    <path id="download" d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+  </defs>
+</svg>
 <header>
   <div class="wrap">
     <a class="logo" href="#"><img src="icon.svg" alt=""><b>valdesk<span>.</span></b></a>
+    <a class="version" href="https://github.com/tantaneity/valdesk/releases/latest">Releases</a>
     <nav>
-      <a href="#features">Features</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/tantaneity/valdesk">GitHub</a>
+      <a class="link" href="#install">Install</a>
+      <a class="link" href="https://github.com/tantaneity/valdesk">GitHub<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg></a>
     </nav>
   </div>
 </header>
 
 <main>
-  <div class="hero">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="wrap">
-      <a class="badge" href="https://github.com/tantaneity/valdesk/releases/latest"><i></i><span><span class="version">Latest release</span> is out</span></a>
-      <h1 data-split>Know the lobby <em>before the round</em> starts</h1>
-      <p class="lede">A free desktop tracker for VALORANT. Ranks of both teams, every match round by round, your store and loadouts in one window.</p>
-      <div class="downloads">
-        <a class="button" data-os="windows" href="https://github.com/tantaneity/valdesk/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/></svg>
-          Download for Windows
-        </a>
-        <a class="button" data-os="mac" href="https://github.com/tantaneity/valdesk/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.8-1.1-2.9-4zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
-          Download for macOS <small>Apple Silicon</small>
-        </a>
-      </div>
-      <p class="release-note">Free and open source · <a href="https://github.com/tantaneity/valdesk/releases/latest">all files</a></p>
+  <div class="hero wrap">
+    <h1 data-split>Know your lobby. <em>Track every round.</em></h1>
+    <p class="lede">A free, open-source desktop tracker for VALORANT.</p>
+    <div class="downloads">
+      <a class="button" data-os="windows" href="https://github.com/tantaneity/valdesk/releases/latest">
+        <svg class="platform" viewBox="0 0 24 24" aria-hidden="true"><use href="#windows"/></svg>
+        <span><span class="prefix">Download for </span>Windows<small>x64<span class="format"> · .exe</span></small></span>
+        <svg class="download-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#download"/></svg>
+      </a>
+      <a class="button" data-os="mac" href="https://github.com/tantaneity/valdesk/releases/latest">
+        <svg class="platform" viewBox="0 0 24 24" aria-hidden="true"><use href="#mac"/></svg>
+        <span><span class="prefix">Download for </span>macOS<small>Apple Silicon<span class="format"> · .dmg</span></small></span>
+        <svg class="download-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#download"/></svg>
+      </a>
+    </div>
+    <p class="privacy">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 12l2.5 2.5 4.5-5"/></svg>
+      Match history stays on your device. No telemetry.
+    </p>
 
-      <div class="stage">
-        <div class="window" id="demo">
-          <div class="window-bar" role="tablist">
-            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <button class="screen-tab" role="tab" data-screen="live">Live<span class="progress"></span></button>
-            <button class="screen-tab" role="tab" data-screen="match">Match<span class="progress"></span></button>
-            <button class="screen-tab" role="tab" data-screen="stats">Stats<span class="progress"></span></button>
-            <button class="screen-tab" role="tab" data-screen="profile">Profile<span class="progress"></span></button>
-            <button class="screen-tab" role="tab" data-screen="store">Store<span class="progress"></span></button>
+    <div class="stage">
+      <div class="glow" aria-hidden="true"></div>
+      <div class="window" id="demo" role="region" aria-label="App preview">
+        <div class="window-bar">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <div class="screen-tabs" role="group" aria-label="Preview screens">
+            <button class="screen-tab" aria-pressed="true" data-screen="profile">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.5" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>
+              Profile<span class="progress"></span>
+            </button>
+            <button class="screen-tab" aria-pressed="false" data-screen="live">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
+              Live<span class="progress"></span>
+            </button>
+            <button class="screen-tab" aria-pressed="false" data-screen="match">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
+              Match<span class="progress"></span>
+            </button>
+            <button class="screen-tab" aria-pressed="false" data-screen="stats">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M11 20V4M18 20v-7M22 20H2"/></svg>
+              Stats<span class="progress"></span>
+            </button>
+            <button class="screen-tab" aria-pressed="false" data-screen="store">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16l1 13H3zM8 10V6a4 4 0 0 1 8 0v4"/></svg>
+              Store<span class="progress"></span>
+            </button>
           </div>
-          <div class="screens">
-            <img data-screen="live" src="shots/live.jpg" alt="Live: score, round and ranks of both teams" width="2000" height="1250" fetchpriority="high">
-            <img data-screen="match" src="shots/match.jpg" alt="Match: round by round timeline" width="2000" height="1250" loading="lazy">
-            <img data-screen="stats" src="shots/stats.jpg" alt="Stats: KAST, opening duels, sides and form" width="2000" height="1250" loading="lazy">
-            <img data-screen="profile" src="shots/profile.jpg" alt="Profile: rank, peak and last session" width="2000" height="1250" loading="lazy">
-            <img data-screen="store" src="shots/store.jpg" alt="Store: daily offers and night market" width="2000" height="1250" loading="lazy">
-          </div>
+          <button class="icon-button cycle-toggle" aria-label="Pause slideshow">
+            <svg class="pause" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            <svg class="play" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg>
+          </button>
+        </div>
+        <div class="screens">
+          <img data-screen="profile" src="shots/profile.jpg" alt="Profile: rank, peak and last session" width="2000" height="1250" aria-hidden="false" fetchpriority="high">
+          <img data-screen="live" src="shots/live.jpg" alt="Live: score, round and ranks of both teams" width="2000" height="1250" aria-hidden="true" loading="lazy">
+          <img data-screen="match" src="shots/match.jpg" alt="Match: round by round timeline" width="2000" height="1250" aria-hidden="true" loading="lazy">
+          <img data-screen="stats" src="shots/stats.jpg" alt="Stats: KAST, opening duels, sides and form" width="2000" height="1250" aria-hidden="true" loading="lazy">
+          <img data-screen="store" src="shots/store.jpg" alt="Store: daily offers and night market" width="2000" height="1250" aria-hidden="true" loading="lazy">
         </div>
       </div>
     </div>
   </div>
 
-  <section id="features">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <p class="eyebrow">Features</p>
-        <h2>Everything a tracker site shows, without the alt-tab</h2>
-      </div>
-      <div class="cards">
-        <article class="card reveal" style="--order: 0">
-          <svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>
-          <h3>Live match</h3>
-          <p>Your team in agent select, both teams in game. Rank, peak and recent form for everyone.</p>
-        </article>
-        <article class="card reveal" style="--order: 1">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>
-          <h3>Round by round</h3>
-          <p>Sides, buys, kills, trades and clutches for every round, plus duels against each opponent.</p>
-        </article>
-        <article class="card reveal" style="--order: 2">
-          <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
-          <h3>Deep stats</h3>
-          <p>KAST, opening duels, eco and full buy win rates, multikills. Kept locally past Riot's 100 game limit.</p>
-        </article>
-        <article class="card reveal" style="--order: 0">
-          <svg viewBox="0 0 24 24"><path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
-          <h3>Rank and RR</h3>
-          <p>RR after every game, your last session, act history and peak rank.</p>
-        </article>
-        <article class="card reveal" style="--order: 1">
-          <svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/></svg>
-          <h3>Store and wishlist</h3>
-          <p>Daily offers and the night market. Wishlisted skins light up the day they rotate in.</p>
-        </article>
-        <article class="card reveal" style="--order: 2">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <h3>Loadouts and lookup</h3>
-          <p>Swap skins and save presets. Find anyone by Name#TAG and open their profile.</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section id="install">
-    <div class="wrap">
-      <div class="section-head reveal">
-        <p class="eyebrow">Install</p>
-        <h2>Two minutes, one warning</h2>
-        <p>Builds aren't code signed yet, so your OS asks once. After that valdesk updates itself.</p>
-      </div>
-      <div class="install-grid">
-        <div class="card reveal" style="--order: 0">
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/></svg>Windows</h3>
-          <ol>
-            <li>Run the <code>x64-setup.exe</code> you downloaded.</li>
-            <li>SmartScreen says "Windows protected your PC". Click <b>More info</b>, then <b>Run anyway</b>.</li>
-            <li>Sign in with Riot, or just start VALORANT and valdesk picks up the session.</li>
-          </ol>
+  <section class="wrap" id="install">
+    <h2 class="reveal">First launch</h2>
+    <p class="reveal">Both builds are unsigned, so you may see a warning.</p>
+    <div class="install-grid">
+      <article class="card reveal" data-os="windows">
+        <h3><svg class="platform" viewBox="0 0 24 24" aria-hidden="true"><use href="#windows"/></svg>Windows</h3>
+        <p>SmartScreen may show “Windows protected your PC” when you run the installer.</p>
+        <div class="action steps">
+          <b>More info</b>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18m-7-7 7 7-7 7"/></svg>
+          <b>Run anyway</b>
         </div>
-        <div class="card reveal" style="--order: 1">
-          <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.8-1.1-2.9-4zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>macOS</h3>
-          <ol>
-            <li>Open the <code>.dmg</code> and drag valdesk into Applications.</li>
-            <li>macOS calls it damaged? Run <code>xattr -cr /Applications/valdesk.app</code> in Terminal.</li>
-            <li>Sign in with your Riot account.</li>
-          </ol>
+      </article>
+      <article class="card reveal" data-os="mac">
+        <h3><svg class="platform" viewBox="0 0 24 24" aria-hidden="true"><use href="#mac"/></svg>macOS</h3>
+        <p>Drag valdesk to Applications. If macOS says the app is damaged, run this in Terminal.</p>
+        <div class="action command">
+          <code>xattr -cr /Applications/valdesk.app</code>
+          <button class="icon-button copy-command" aria-label="Copy command">
+            <svg class="copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg>
+            <svg class="copy-success" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>
+          </button>
+          <span role="status" class="visually-hidden"></span>
         </div>
-      </div>
+      </article>
     </div>
   </section>
-
-  <section id="privacy">
-    <div class="wrap privacy">
-      <div class="section-head reveal">
-        <p class="eyebrow">Privacy</p>
-        <h2>Your data stays on your machine</h2>
-        <p>No servers of ours between you and Riot. No account, no telemetry. Matches live in a local SQLite file.</p>
-      </div>
-      <ul class="reveal" style="--order: 1">
-        <li>Riot servers<span>your account, matches, store, loadout</span></li>
-        <li>valorant-api.com<span>skin and agent art</span></li>
-        <li>GitHub<span>update checks</span></li>
-        <li>Anywhere else<span>nothing</span></li>
-      </ul>
-    </div>
-  </section>
-
-  <div class="finale">
-    <div class="glow" aria-hidden="true"></div>
-    <div class="wrap">
-      <h2 class="reveal">Ready for your next queue?</h2>
-      <p class="lede reveal" style="--order: 1">Free for Windows and macOS. Like it? <a href="https://ko-fi.com/tantaneity">Buy me a coffee</a>.</p>
-      <div class="downloads reveal" style="--order: 2">
-        <a class="button" data-os="windows" href="https://github.com/tantaneity/valdesk/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zm8.5-1.2L21 3v8.5h-9.5zM3 12.5h7.5v7.1L3 18.5zm8.5 0H21V21l-9.5-1.3z"/></svg>
-          Download for Windows
-        </a>
-        <a class="button" data-os="mac" href="https://github.com/tantaneity/valdesk/releases/latest">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.8 1.2 1.8 2.6 3.2 2.5 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.8-1.1-2.9-4zM13.9 5c.7-.9 1.2-2 1.1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.1.1 2.3-.6 3-1.5z"/></svg>
-          Download for macOS <small>Apple Silicon</small>
-        </a>
-      </div>
-    </div>
-  </div>
 </main>
 
-<div class="wrap">
-  <footer>
-    <span>valdesk by <a href="https://github.com/tantaneity">tantaneity</a> · <a href="https://github.com/tantaneity/valdesk">source</a> · MIT</span>
-    <span>Not endorsed by Riot Games. VALORANT is a trademark of Riot Games, Inc.</span>
-  </footer>
-</div>
+<footer class="wrap">
+  <span>valdesk by <a href="https://github.com/tantaneity">tantaneity</a> · MIT</span>
+  <p>Not endorsed by Riot Games. VALORANT is a trademark of Riot Games, Inc.</p>
+  <a class="link" href="https://ko-fi.com/tantaneity">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l8.9 8.7 8.8-8.7a5.5 5.5 0 0 0 0-7.8z"/></svg>
+    Support on Ko-fi
+  </a>
+</footer>
 
 <script>
 const REPOSITORY = "tantaneity/valdesk";
 const ASSET_PATTERNS = { windows: /x64-setup\.exe$/, mac: /aarch64\.dmg$/ };
 const SCREEN_CYCLE_MS = 5000;
-const MAX_TILT_DEG = 14;
-const MIN_SCALE = 0.96;
+const MAX_TILT_DEG = 10;
+const MIN_SCALE = 0.975;
 const TILT_SCROLL_SHARE = 0.55;
 const REVEAL_FALLBACK_MS = 2500;
-const isMotionReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const HEADER_SCROLL_THRESHOLD = 8;
+const COPY_FEEDBACK_MS = 2000;
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 function detectPlatform() {
   const platform = navigator.userAgentData?.platform ?? navigator.platform ?? "";
   return /mac/i.test(platform) ? "mac" : "windows";
 }
 
-function highlightPlatformButtons() {
-  for (const button of document.querySelectorAll(`[data-os="${detectPlatform()}"]`)) {
-    button.classList.add("primary");
-    button.parentElement.prepend(button);
+function prioritizePlatform() {
+  const platform = detectPlatform();
+  for (const element of document.querySelectorAll(`[data-os="${platform}"]`)) {
+    element.parentElement.prepend(element);
   }
+  document.querySelector(".downloads .button").classList.add("primary");
 }
 
 async function linkLatestRelease() {
   const response = await fetch(`https://api.github.com/repos/${REPOSITORY}/releases/latest`);
   if (!response.ok) throw new Error(`GitHub API ${response.status}`);
   const release = await response.json();
-  for (const label of document.querySelectorAll(".version")) label.textContent = `valdesk ${release.tag_name}`;
+  document.querySelector(".version").textContent = release.tag_name;
   for (const [os, pattern] of Object.entries(ASSET_PATTERNS)) {
     const asset = release.assets.find((candidate) => pattern.test(candidate.name));
     if (!asset) continue;
-    for (const button of document.querySelectorAll(`[data-os="${os}"]`)) button.href = asset.browser_download_url;
+    document.querySelector(`.button[data-os="${os}"]`).href = asset.browser_download_url;
   }
 }
 
@@ -533,29 +539,64 @@ function splitHeadlineWords() {
 function setupScreenCycle() {
   const demo = document.getElementById("demo");
   const tabs = [...demo.querySelectorAll(".screen-tab")];
-  const images = [...demo.querySelectorAll(".screens img")];
-  let activeIndex = 0;
-  let timer;
+  const screens = demo.querySelector(".screens");
+  const images = screens.querySelectorAll("img");
+  const toggle = demo.querySelector(".cycle-toggle");
+  let isStopped = false;
+  let isHovering = false;
+  demo.style.setProperty("--cycle-duration", `${SCREEN_CYCLE_MS}ms`);
 
-  const show = (index) => {
-    activeIndex = index;
-    const screen = tabs[index].dataset.screen;
-    tabs.forEach((tab) => tab.setAttribute("aria-selected", "false"));
-    void demo.offsetWidth;
-    tabs[index].setAttribute("aria-selected", "true");
-    images.forEach((image) => image.classList.toggle("is-active", image.dataset.screen === screen));
-  };
-  const schedule = () => {
-    clearTimeout(timer);
-    if (isMotionReduced) return;
-    timer = setTimeout(() => { show((activeIndex + 1) % tabs.length); schedule(); }, SCREEN_CYCLE_MS);
-  };
+  function showScreen(selectedTab) {
+    for (const tab of tabs) tab.setAttribute("aria-pressed", tab === selectedTab);
+    for (const image of images) image.setAttribute("aria-hidden", image.dataset.screen !== selectedTab.dataset.screen);
+  }
 
-  tabs.forEach((tab, index) => tab.addEventListener("click", () => { show(index); schedule(); }));
-  demo.addEventListener("pointerenter", () => { clearTimeout(timer); demo.classList.add("is-paused"); });
-  demo.addEventListener("pointerleave", () => { demo.classList.remove("is-paused"); show(activeIndex); schedule(); });
-  show(0);
-  schedule();
+  function updatePlayback() {
+    demo.classList.toggle("is-paused", isStopped || isHovering);
+    toggle.classList.toggle("is-stopped", isStopped);
+    toggle.setAttribute("aria-label", isStopped ? "Play slideshow" : "Pause slideshow");
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener("click", () => showScreen(tab));
+    tab.querySelector(".progress").addEventListener("animationend", () => showScreen(tabs[(index + 1) % tabs.length]));
+  });
+  toggle.addEventListener("click", () => {
+    isStopped = !isStopped;
+    updatePlayback();
+  });
+  screens.addEventListener("pointerenter", (event) => {
+    isHovering = event.pointerType === "mouse";
+    updatePlayback();
+  });
+  screens.addEventListener("pointerleave", () => {
+    isHovering = false;
+    updatePlayback();
+  });
+}
+
+function setupCommandCopy() {
+  const command = document.querySelector(".command code");
+  const button = document.querySelector(".copy-command");
+  const status = document.querySelector(".command [role=status]");
+  let feedbackTimer;
+
+  button.addEventListener("click", async () => {
+    clearTimeout(feedbackTimer);
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      button.classList.add("is-copied");
+      status.textContent = "Command copied";
+    } catch (error) {
+      console.warn("Clipboard unavailable", error);
+      window.getSelection().selectAllChildren(command);
+      status.textContent = "Command selected. Press Command+C to copy.";
+    }
+    feedbackTimer = setTimeout(() => {
+      button.classList.remove("is-copied");
+      status.textContent = "";
+    }, COPY_FEEDBACK_MS);
+  });
 }
 
 function setupScrollEffects() {
@@ -564,12 +605,14 @@ function setupScrollEffects() {
   let isQueued = false;
   const update = () => {
     isQueued = false;
-    header.classList.toggle("is-scrolled", scrollY > 8);
-    if (isMotionReduced) return;
+    header.classList.toggle("is-scrolled", scrollY > HEADER_SCROLL_THRESHOLD);
+    if (reducedMotion.matches) return;
     const progress = Math.min(Math.max(scrollY / (innerHeight * TILT_SCROLL_SHARE), 0), 1);
     demo.style.setProperty("--tilt", `${MAX_TILT_DEG * (1 - progress)}deg`);
     demo.style.setProperty("--shrink", String(MIN_SCALE + (1 - MIN_SCALE) * progress));
   };
+  reducedMotion.addEventListener("change", update);
+  addEventListener("resize", update);
   addEventListener("scroll", () => {
     if (isQueued) return;
     isQueued = true;
@@ -581,6 +624,7 @@ function setupScrollEffects() {
 function setupCardSpotlight() {
   for (const card of document.querySelectorAll(".card")) {
     card.addEventListener("pointermove", (event) => {
+      if (reducedMotion.matches || event.pointerType !== "mouse") return;
       const bounds = card.getBoundingClientRect();
       card.style.setProperty("--spot-x", `${event.clientX - bounds.left}px`);
       card.style.setProperty("--spot-y", `${event.clientY - bounds.top}px`);
@@ -598,7 +642,7 @@ function setupReveal() {
       entry.target.classList.add("is-visible");
       observer.unobserve(entry.target);
     }
-  }, { rootMargin: "0px 0px -10% 0px" });
+  }, { rootMargin: "0px 0px -4% 0px" });
   targets.forEach((target) => observer.observe(target));
   setTimeout(() => {
     for (const target of targets) if (target.getBoundingClientRect().top < innerHeight) target.classList.add("is-visible");
@@ -607,8 +651,9 @@ function setupReveal() {
 }
 
 splitHeadlineWords();
-highlightPlatformButtons();
+prioritizePlatform();
 setupScreenCycle();
+setupCommandCopy();
 setupScrollEffects();
 setupCardSpotlight();
 setupReveal();
