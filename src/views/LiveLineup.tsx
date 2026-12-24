@@ -123,37 +123,34 @@ function byRank(left: LobbyPlayer, right: LobbyPlayer): number {
   );
 }
 
-function displayNameOf({ name, player, agent }: LobbyPlayer): string {
-  if (name) return name.gameName;
-  if (player.isNameHidden) return "Hidden";
-  return agent?.displayName ?? "Picking";
+function displayNameOf({ name, agent }: LobbyPlayer): string {
+  return name?.gameName ?? agent?.displayName ?? "Picking";
 }
 
 function StripStats({ snapshot }: { snapshot: LobbyPlayer["snapshot"] }) {
+  const tiers = useAsync(fetchCompetitiveTiers, []);
   if (snapshot === undefined) return <span className="skeleton skeleton-inline" />;
-  if (snapshot === null) return <span className="strip-act">Stats failed to load</span>;
+  if (snapshot === null) return <span className="strip-won">No stats</span>;
   const { latest, form, currentAct, peakTier } = snapshot;
   const tier = latest?.tierAfter ?? 0;
+  const rankName = (rank: number) => formatTitleCase(tiers.data?.get(rank)?.tierName ?? "Unrated");
+  const results = [...form].reverse().map((game) => (game.rankedRatingEarned > 0 ? "W" : "L"));
+  const details = [
+    rankName(tier),
+    ...(peakTier > tier ? [`peak ${rankName(peakTier)}`] : []),
+    ...(currentAct ? [`${currentAct.games} games this act`] : []),
+    ...(results.length > 0 ? [`last ${results.length}: ${results.join(" ")}`] : []),
+  ];
   return (
-    <>
+    <span className="strip-stats" data-tip={details.join(", ")}>
       <span className="strip-rank">
         <RankBadge tier={tier} size="small" />
         {latest?.rankedRatingAfter}
       </span>
-      <span className="strip-act">
-        {currentAct ? `${formatPercent(currentAct.wins / currentAct.games)} of ${currentAct.games}` : "No games"}
+      <span className="strip-won">
+        {currentAct ? `${formatPercent(currentAct.wins / currentAct.games)} won` : "No games"}
       </span>
-      <span className="strip-form" data-tip={`Last ${FORM_GAMES} ranked games, newest on the right`}>
-        {[...form].reverse().map((game) => (
-          <i key={game.matchId}>{game.rankedRatingEarned > 0 ? "W" : "L"}</i>
-        ))}
-      </span>
-      {peakTier > tier && (
-        <span className="strip-peak">
-          peak <RankBadge tier={peakTier} size="small" />
-        </span>
-      )}
-    </>
+    </span>
   );
 }
 
@@ -166,7 +163,7 @@ function PlayerStrip({ entry }: { entry: LobbyPlayer }) {
       <span className="strip-art" data-tip={agent?.displayName}>
         {agent?.fullPortrait && <img src={agent.fullPortrait} alt={agent.displayName} />}
       </span>
-      <span className="strip-name" data-tip={name && `${name.gameName}#${name.tagLine}`}>
+      <span className={name ? "strip-name" : "strip-name is-hidden"} data-tip={name ? `${name.gameName}#${name.tagLine}` : "Name hidden"}>
         {displayNameOf(entry)}
       </span>
       <StripStats snapshot={snapshot} />
@@ -215,7 +212,11 @@ export function LiveLineup({ data }: { data: LiveMatchData }) {
         <p>{describeSituation(data, score, teamId)}</p>
       </div>
       {!isPregame && <LineupTeam players={lobby.filter((entry) => !entry.player.isAlly)} side="enemy" />}
-      <p className="lineup-notes">{notes.join(" ")}</p>
+      <div className="lineup-notes">
+        {notes.map((note) => (
+          <p key={note}>{note}</p>
+        ))}
+      </div>
     </section>
   );
 }

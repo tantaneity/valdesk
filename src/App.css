@@ -2733,7 +2733,7 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
 }
 
 .strip {
-  --art-height: min(480px, calc(100vh - 330px));
+  --art-height: min(520px, calc(100vh - 290px));
   --you-rise: 36px;
   display: flex;
   flex-direction: column;
@@ -2788,6 +2788,7 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
 
 .strip-name {
   overflow: hidden;
+  padding-right: 6px;
   font-size: 14px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -2798,37 +2799,27 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 6px;
   font-size: 15px;
 }
 
-.strip-act {
-  margin-top: 4px;
+.strip-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.strip-stats .rank-badge {
+  pointer-events: none;
+}
+
+.strip-won {
   color: var(--muted);
 }
 
-.strip-form {
-  display: flex;
-  gap: 5px;
-  margin-top: 8px;
-  color: var(--ink-soft);
-}
-
-.strip-form i {
-  font-style: normal;
-}
-
-.strip-peak {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 4px;
+.strip-name.is-hidden {
+  font-weight: 400;
   color: var(--muted);
-}
-
-.strip-peak .rank-badge-small {
-  width: 18px;
-  height: 18px;
 }
 
 .lineup-middle {
@@ -2865,6 +2856,8 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
 }
 
 .lineup-notes {
+  display: grid;
+  gap: 6px;
   grid-column: 1 / -1;
   max-width: 90ch;
   margin-top: 22px;
@@ -2900,12 +2893,13 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
   }
 
   .strip {
-    --art-height: min(480px, calc(100vh - 390px));
+    --art-height: min(480px, calc(100vh - 340px));
     --you-rise: 18px;
   }
 
-  .strip-form {
-    gap: 3px;
+  .strip-rank {
+    gap: 2px;
+    font-size: 14px;
   }
 }
 
