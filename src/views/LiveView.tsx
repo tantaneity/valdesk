@@ -3,139 +3,26 @@ import { useEffect, useState } from "react";
 import {
   AsyncContent,
   Card,
-  CountUp,
   Icon,
   IconButton,
   PlayerCardArt,
   ProgressBar,
   QueueName,
   RankBadge,
-  RankName,
 } from "../components/ui";
 import { WEEKLY_MISSION_TYPE } from "../constants";
-import { formatNumber, formatPercent, formatTitleCase } from "../format";
-import { useAsync, useNavigator, useRiotClient } from "../hooks";
+import { formatNumber } from "../format";
+import { useAsync, useRiotClient } from "../hooks";
 import {
   fetchAgentsById,
-  fetchCompetitiveTiers,
   fetchMapsByUrl,
   fetchMissionsById,
   fetchPlayerTitle,
-  fetchSeasonsById,
 } from "../riot/content";
-import type { Agent } from "../riot/content";
-import { buildHints } from "../riot/hints";
-import type { RiotClient, LivePlayer, Party, PartyMember, PlayerName, RoundScore } from "../riot/types";
+import type { Party, PartyMember } from "../riot/types";
+import { LiveLineup } from "./LiveLineup";
 
 const LIVE_POLL_MS = 5000;
-const FORM_GAMES = 5;
-const HINT_MATCH_LIMIT = 500;
-const LIST_STAGGER_MS = 40;
-
-async function loadSnapshot(client: RiotClient, puuid: string) {
-  const [history, seasons, seasonsById] = await Promise.all([
-    client.getRankedHistory(puuid),
-    client.getSeasons(puuid),
-    fetchSeasonsById(),
-  ]);
-  const startOf = (seasonId: string) => Date.parse(seasonsById.get(seasonId)?.startTime ?? "") || 0;
-  const currentAct = [...seasons].sort((left, right) => startOf(right.seasonId) - startOf(left.seasonId))[0];
-  const peakTier = Math.max(0, ...seasons.map((season) => season.actRankTier));
-  return { latest: history[0], form: history.slice(0, FORM_GAMES), currentAct, peakTier };
-}
-
-type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
-
-const snapshotCache = new Map<string, Promise<Snapshot>>();
-
-function fetchSnapshot(client: RiotClient, puuid: string): Promise<Snapshot> {
-  const cached = snapshotCache.get(puuid);
-  if (cached) return cached;
-  const pending = loadSnapshot(client, puuid);
-  snapshotCache.set(puuid, pending);
-  pending.catch(() => snapshotCache.delete(puuid));
-  return pending;
-}
-
-function PlayerSnapshot({ puuid }: { puuid: string }) {
-  const client = useRiotClient();
-  const snapshot = useAsync(() => fetchSnapshot(client, puuid), [client, puuid]);
-
-  if (snapshot.error) return <span className="error-text">{snapshot.error}</span>;
-  if (!snapshot.data) return <span className="skeleton skeleton-inline" />;
-  const { latest, form, currentAct, peakTier } = snapshot.data;
-  const tier = latest?.tierAfter ?? 0;
-  return (
-    <div className="live-rank">
-      {peakTier > tier && (
-        <span className="peak-badge" data-tip="Peak act rank">
-          <RankBadge tier={peakTier} size="small" />
-        </span>
-      )}
-      <RankBadge tier={tier} size="small" />
-      <div>
-        <strong>
-          <RankName tier={tier} />
-          {latest && <span className="muted"> {latest.rankedRatingAfter}</span>}
-        </strong>
-        <small className="muted">
-          {currentAct ? `${currentAct.games} games · ${formatPercent(currentAct.wins / currentAct.games)}` : "No games this act"}
-        </small>
-      </div>
-      <span className="form-dots" data-tip={`Last ${FORM_GAMES} ranked games`}>
-        {form.map((game) => (
-          <i key={game.matchId} className={game.rankedRatingEarned > 0 ? "win" : "loss"} />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-interface LiveTeamProps {
-  players: LivePlayer[];
-  names: Map<string, PlayerName>;
-  agentsById: Map<string, Agent>;
-  title: string;
-  side: "ally" | "enemy";
-}
-
-function LiveTeam({ players, names, agentsById, title, side }: LiveTeamProps) {
-  const client = useRiotClient();
-  const navigator = useNavigator();
-  return (
-    <section className={`live-team live-team-${side}`}>
-      <h2 className="label">{title}</h2>
-      {players.map((player, index) => {
-        const agent = player.agentId ? agentsById.get(player.agentId) : undefined;
-        const name = names.get(player.puuid);
-        const isYou = player.puuid === client.puuid;
-        return (
-          <button
-            key={player.puuid}
-            className={`live-player${isYou ? " is-you" : ""}${player.isAgentLocked ? "" : " is-picking"}`}
-            style={{ animationDelay: `${index * LIST_STAGGER_MS}ms` }}
-            onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
-          >
-            <span className="live-agent">
-              {agent && <img src={agent.displayIconSmall} alt={agent.displayName} data-tip={agent.displayName} />}
-            </span>
-            <span className="live-player-name">
-              <span className="player-name">
-                {name ? name.gameName : player.isNameHidden ? "Hidden name" : (agent?.displayName ?? "Picking…")}
-                {name && <span className="tag">#{name.tagLine}</span>}
-              </span>
-              <small className="muted">
-                {isYou ? <span className="you-tag">You</span> : null}
-                {agent?.displayName ?? "Picking"}
-              </small>
-            </span>
-            <PlayerSnapshot puuid={player.puuid} />
-          </button>
-        );
-      })}
-    </section>
-  );
-}
 
 function useLiveMatch() {
   const client = useRiotClient();
@@ -148,8 +35,7 @@ function useLiveMatch() {
       fetchAgentsById(),
       fetchMapsByUrl(),
     ]);
-    const map = mapsByUrl.get(match.mapId);
-    return { match, names, agentsById, mapName: map?.displayName ?? "Unknown map", mapSplash: map?.splash ?? null };
+    return { match, names, agentsById, mapName: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map" };
   }, [client]);
 
   useEffect(() => {
@@ -161,144 +47,13 @@ function useLiveMatch() {
 }
 
 type LiveMatchState = ReturnType<typeof useLiveMatch>;
-type LiveMatchData = NonNullable<LiveMatchState["data"]>;
-
-const ROUNDS_PER_HALF = 12;
-const REGULATION_ROUNDS = 2 * ROUNDS_PER_HALF;
-const ATTACKING_FIRST_TEAM = "red";
-
-function sideFor(teamId: string, round: number): "Attack" | "Defense" {
-  const startsOnAttack = teamId.toLowerCase() === ATTACKING_FIRST_TEAM;
-  const isFirstSideOrder = round < ROUNDS_PER_HALF || (round >= REGULATION_ROUNDS && (round - REGULATION_ROUNDS) % 2 === 0);
-  return startsOnAttack === isFirstSideOrder ? "Attack" : "Defense";
-}
-
-function useRoundScore(data: LiveMatchData): { score: RoundScore | null; teamId: string | undefined; isMissing: boolean } {
-  const client = useRiotClient();
-  const score = useAsync(() => client.getRoundScore(), [client, data]);
-  const teamId = data.match.players.find((player) => player.puuid === client.puuid)?.teamId;
-  if (data.match.phase !== "ingame" || !teamId) return { score: null, teamId, isMissing: false };
-  return { score: score.data ?? null, teamId, isMissing: !score.data && !score.isLoading };
-}
-
-function LiveHero({ data }: { data: LiveMatchData }) {
-  const client = useRiotClient();
-  const { score, teamId, isMissing } = useRoundScore(data);
-  const myAgentId = data.match.players.find((player) => player.puuid === client.puuid)?.agentId;
-  const myAgent = myAgentId ? data.agentsById.get(myAgentId) : undefined;
-  const phase = data.match.phase === "pregame" ? "Agent select" : "In game";
-  const round = score ? score.ally + score.enemy : 0;
-  return (
-    <section className="hero is-live">
-      {data.mapSplash && <img className="hero-map" src={data.mapSplash} alt="" />}
-      {myAgent?.fullPortrait && <img className="hero-agent" key={myAgent.uuid} src={myAgent.fullPortrait} alt="" />}
-      <div className="hero-content">
-        <div className="hero-meta">
-          <span className="live-dot" />
-          <span>{phase}</span>
-          <span className="muted">·</span>
-          <span>{data.mapName}</span>
-        </div>
-        {score && teamId ? (
-          <div className="live-call" key={`${score.ally}:${score.enemy}`}>
-            <div className="live-score">
-              <b className="gain"><CountUp text={String(score.ally)} /></b>
-              <i>:</i>
-              <b className="drop"><CountUp text={String(score.enemy)} /></b>
-            </div>
-            <div className="live-call-text">
-              <span className="label">Round {round + 1}</span>
-              <strong>{sideFor(teamId, round)}</strong>
-            </div>
-          </div>
-        ) : (
-          <p className="hero-note">
-            {isMissing
-              ? "Round score shows up when valdesk runs on the PC you play on, next to the Riot Client."
-              : data.match.phase === "pregame"
-                ? "Lock in. Your team is below, opponents show up once the match loads."
-                : "Waiting for the round score."}
-          </p>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function HintsCard({ data }: { data: LiveMatchData }) {
-  const client = useRiotClient();
-  const { match, names, agentsById, mapName } = data;
-  const myAgentId = match.players.find((player) => player.puuid === client.puuid)?.agentId ?? null;
-  const rosterKey = match.players.map((player) => player.puuid).join();
-  const hints = useAsync(async () => {
-    const [myMatches, tiers, snapshots] = await Promise.all([
-      client.getMatches(HINT_MATCH_LIMIT),
-      fetchCompetitiveTiers(),
-      Promise.all(match.players.map((player) => fetchSnapshot(client, player.puuid))),
-    ]);
-    const players = match.players.map((player, index) => ({
-      label:
-        names.get(player.puuid)?.gameName ??
-        (player.agentId ? agentsById.get(player.agentId)?.displayName : undefined) ??
-        "A player",
-      isAlly: player.isAlly,
-      tier: snapshots[index].latest?.tierAfter ?? 0,
-      peakTier: snapshots[index].peakTier,
-      recentWins: snapshots[index].form.filter((game) => game.rankedRatingEarned > 0).length,
-    }));
-    return buildHints({
-      mapId: match.mapId,
-      mapName,
-      myAgentId,
-      myMatches,
-      players: match.phase === "ingame" ? players : players.filter((player) => player.isAlly),
-      agentName: (agentId) => agentsById.get(agentId)?.displayName ?? "That agent",
-      rankName: (tier) => formatTitleCase(tiers.get(tier)?.tierName ?? "a higher rank"),
-    });
-  }, [client, match.mapId, match.phase, myAgentId, rosterKey]);
-
-  if (!hints.data || hints.data.length === 0) return null;
-  return (
-    <ul className="hint-list">
-      {hints.data.map((hint, index) => (
-        <li key={hint.text} className={`hint hint-${hint.tone}`} style={{ animationDelay: `${index * LIST_STAGGER_MS}ms` }}>
-          {hint.text}
-        </li>
-      ))}
-    </ul>
-  );
-}
+export type LiveMatchData = NonNullable<LiveMatchState["data"]>;
 
 function LiveMatchSection({ live }: { live: LiveMatchState }) {
   if (live.error) return <p className="error-text">{live.error}</p>;
-  if (!live.hasResult) return <div className="hero hero-loading skeleton" />;
-  const data = live.data;
-  if (!data)
-    return (
-      <section className="hero is-idle">
-        <div className="hero-content">
-          <div className="hero-meta">
-            <span className="live-dot" />
-            <span>Not in a match</span>
-          </div>
-          <p className="hero-note">Your lobby shows up here from agent select on.</p>
-        </div>
-      </section>
-    );
-  const allies = data.match.players.filter((player) => player.isAlly);
-  const enemies = data.match.players.filter((player) => !player.isAlly);
-  return (
-    <>
-      <LiveHero data={data} />
-      <HintsCard data={data} />
-      <div className={data.match.phase === "ingame" ? "live-teams" : "live-teams is-single"}>
-        <LiveTeam title="Your team" side="ally" players={allies} names={data.names} agentsById={data.agentsById} />
-        {data.match.phase === "ingame" && (
-          <LiveTeam title="Opponents" side="enemy" players={enemies} names={data.names} agentsById={data.agentsById} />
-        )}
-      </div>
-    </>
-  );
+  if (!live.hasResult) return <div className="lineup-loading skeleton" />;
+  if (!live.data) return <p className="lineup-idle">Not in a match. Your lobby shows up here from agent select on.</p>;
+  return <LiveLineup data={live.data} />;
 }
 
 function MemberRow({ member }: { member: PartyMember }) {
@@ -346,9 +101,9 @@ function QueueButton({ party, onToggled }: { party: Party; onToggled: () => void
   );
 }
 
-function PartyCard({ matchPhase }: { matchPhase: string | null }) {
+function PartyCard() {
   const client = useRiotClient();
-  const party = useAsync(() => client.getParty(), [client, matchPhase]);
+  const party = useAsync(() => client.getParty(), [client]);
   return (
     <Card title="Party" action={<IconButton icon="refresh" label="Refresh party" onClick={party.reload} />}>
       <AsyncContent state={party}>
@@ -359,7 +114,7 @@ function PartyCard({ matchPhase }: { matchPhase: string | null }) {
                 <MemberRow key={member.puuid} member={member} />
               ))}
             </div>
-            {matchPhase === null && <QueueButton party={data} onToggled={party.reload} />}
+            <QueueButton party={data} onToggled={party.reload} />
           </>
         )}
       </AsyncContent>
@@ -438,15 +193,16 @@ function MissionsCard() {
 
 export function LiveView() {
   const live = useLiveMatch();
-  const matchPhase = live.data?.match.phase ?? null;
   return (
     <div className="stack">
       <LiveMatchSection live={live} />
-      <div className="live-grid">
-        <PartyCard matchPhase={matchPhase} />
-        <MissionsCard />
-        <LoadoutCard />
-      </div>
+      {!live.data && (
+        <div className="live-grid">
+          <PartyCard />
+          <MissionsCard />
+          <LoadoutCard />
+        </div>
+      )}
     </div>
   );
 }

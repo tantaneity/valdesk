@@ -224,7 +224,8 @@ function buildRankedHistory(mapUrls: string[], lobbyIndex = 0): RankedUpdate[] {
   let tier = Math.min(IMMORTAL_3_TIER + demoTierOffset(lobbyIndex), RADIANT_TIER);
   let rankedRating = (STARTING_RR + lobbyIndex * DEMO_LOBBY_RR_SPREAD) % RR_PER_TIER;
   const now = Date.now();
-  return RR_DELTAS.map((rankedRatingEarned, index) => {
+  const deltas = RR_DELTAS.map((_, index) => RR_DELTAS[(index + lobbyIndex) % RR_DELTAS.length]);
+  return deltas.map((rankedRatingEarned, index) => {
     const update: RankedUpdate = {
       matchId: `demo-match-${index}`,
       mapId: mapUrls[index % mapUrls.length],
