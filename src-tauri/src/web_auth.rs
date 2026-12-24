@@ -1,6 +1,8 @@
+use std::fmt;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::json;
@@ -20,7 +22,10 @@ pub const MAIN_WINDOW_LABEL: &str = "main";
 const LOGIN_WINDOW_LABEL: &str = "riot-login";
 const LOGIN_WINDOW_TITLE: &str = "Sign in with Riot";
 const LOGIN_WINDOW_SIZE: (f64, f64) = (480.0, 720.0);
-const LOGIN_MARKER_FILE: &str = "riot-web-login";
+const LEGACY_LOGIN_MARKER_FILE: &str = "riot-web-login";
+const SHARED_PROFILE_NAME: &str = "shared";
+const PROFILE_ID_RADIX: u32 = 16;
+const RIOT_COOKIE_DOMAINS: [&str; 2] = ["riotgames.com", "playvalorant.com"];
 const SILENT_LOGIN_TIMEOUT: Duration = Duration::from_secs(15);
 const TOKEN_REFRESH_MARGIN: Duration = Duration::from_secs(60);
 static LOGIN_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -37,6 +42,50 @@ pub struct AuthTokens {
 pub enum LoginMode {
     Interactive,
     Silent,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum LoginProfile {
+    Shared,
+    Isolated(u128),
+}
+
+impl LoginProfile {
+    pub fn create() -> Result<Self, String> {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|elapsed| Self::Isolated(elapsed.as_nanos()))
+            .map_err(|error| error.to_string())
+    }
+
+    fn window_label(self) -> String {
+        match self {
+            Self::Shared => LOGIN_WINDOW_LABEL.to_string(),
+            Self::Isolated(_) => format!("{LOGIN_WINDOW_LABEL}-{self}"),
+        }
+    }
+}
+
+impl fmt::Display for LoginProfile {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Shared => formatter.write_str(SHARED_PROFILE_NAME),
+            Self::Isolated(id) => write!(formatter, "{id:032x}"),
+        }
+    }
+}
+
+impl FromStr for LoginProfile {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Self, String> {
+        if text == SHARED_PROFILE_NAME {
+            return Ok(Self::Shared);
+        }
+        u128::from_str_radix(text, PROFILE_ID_RADIX)
+            .map(Self::Isolated)
+            .map_err(|error| format!("unreadable login profile {text}: {error}"))
+    }
 }
 
 #[derive(Deserialize)]
@@ -88,13 +137,22 @@ pub fn shard_for_region(region: &str) -> String {
 
 type LoginResult = Result<AuthTokens, String>;
 
-static PENDING_LOGIN: Mutex<Option<oneshot::Sender<LoginResult>>> = Mutex::new(None);
+struct PendingLogin {
+    profile: LoginProfile,
+    sender: oneshot::Sender<LoginResult>,
+}
 
-fn deliver(result: LoginResult) {
-    let Some(sender) = PENDING_LOGIN.lock().ok().and_then(|mut slot| slot.take()) else {
+static PENDING_LOGIN: Mutex<Option<PendingLogin>> = Mutex::new(None);
+
+fn deliver(profile: LoginProfile, result: LoginResult) {
+    let Some(pending) = PENDING_LOGIN
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take_if(|pending| pending.profile == profile))
+    else {
         return;
     };
-    if sender.send(result).is_err() {
+    if pending.sender.send(result).is_err() {
         eprintln!("login result dropped: nobody is waiting for it");
     }
 }
@@ -103,27 +161,32 @@ fn parse_url(raw: &str) -> Result<Url, String> {
     raw.parse().map_err(|error| format!("bad URL {raw}: {error}"))
 }
 
-fn login_window(app: &AppHandle) -> Result<WebviewWindow, String> {
-    if let Some(window) = app.get_webview_window(LOGIN_WINDOW_LABEL) {
+fn login_window(app: &AppHandle, profile: LoginProfile) -> Result<WebviewWindow, String> {
+    let label = profile.window_label();
+    if let Some(window) = app.get_webview_window(&label) {
         return Ok(window);
     }
-    let window = WebviewWindowBuilder::new(app, LOGIN_WINDOW_LABEL, WebviewUrl::External(parse_url(BLANK_PAGE)?))
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(parse_url(BLANK_PAGE)?));
+    if let LoginProfile::Isolated(id) = profile {
+        builder = builder.profile_identifier(id.to_be_bytes());
+    }
+    let window = builder
         .title(LOGIN_WINDOW_TITLE)
         .inner_size(LOGIN_WINDOW_SIZE.0, LOGIN_WINDOW_SIZE.1)
         .visible(false)
-        .on_navigation(|url| match parse_redirect(url) {
+        .on_navigation(move |url| match parse_redirect(url) {
             Some(tokens) => {
-                deliver(Ok(tokens));
+                deliver(profile, Ok(tokens));
                 false
             }
             None => true,
         })
-        .on_page_load(|window, payload| {
+        .on_page_load(move |window, payload| {
             if payload.event() != PageLoadEvent::Finished {
                 return;
             }
             if let Some(tokens) = window.url().ok().as_ref().and_then(parse_redirect) {
-                deliver(Ok(tokens));
+                deliver(profile, Ok(tokens));
             }
         })
         .build()
@@ -138,17 +201,17 @@ fn login_window(app: &AppHandle) -> Result<WebviewWindow, String> {
         if let Err(error) = handle.hide() {
             eprintln!("could not hide login window: {error}");
         }
-        deliver(Err("login window was closed".to_string()));
+        deliver(profile, Err("login window was closed".to_string()));
     });
     Ok(window)
 }
 
-pub async fn authorize(app: &AppHandle, mode: LoginMode) -> LoginResult {
+pub async fn authorize(app: &AppHandle, profile: LoginProfile, mode: LoginMode) -> LoginResult {
     let _login_guard = LOGIN_LOCK.lock().await;
     let (sender, receiver) = oneshot::channel();
-    *PENDING_LOGIN.lock().map_err(|_| "login state lock poisoned")? = Some(sender);
+    *PENDING_LOGIN.lock().map_err(|_| "login state lock poisoned")? = Some(PendingLogin { profile, sender });
 
-    let window = login_window(app)?;
+    let window = login_window(app, profile)?;
     window.navigate(parse_url(AUTHORIZE_URL)?).map_err(|error| error.to_string())?;
     if mode == LoginMode::Interactive {
         window.show().map_err(|error| error.to_string())?;
@@ -205,32 +268,47 @@ pub async fn fetch_deployment(http: &reqwest::Client, tokens: &AuthTokens) -> Re
     })
 }
 
-fn login_marker(app: &AppHandle) -> Result<PathBuf, String> {
+fn legacy_login_marker(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
-        .map(|directory| directory.join(LOGIN_MARKER_FILE))
+        .map(|directory| directory.join(LEGACY_LOGIN_MARKER_FILE))
         .map_err(|error| error.to_string())
 }
 
-pub fn has_remembered_login(app: &AppHandle) -> bool {
-    login_marker(app).is_ok_and(|marker| marker.exists())
+pub fn has_legacy_login(app: &AppHandle) -> bool {
+    legacy_login_marker(app).is_ok_and(|marker| marker.exists())
 }
 
-pub fn remember_login(app: &AppHandle) -> Result<(), String> {
-    let marker = login_marker(app)?;
-    if let Some(directory) = marker.parent() {
-        std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
-    }
-    std::fs::write(marker, []).map_err(|error| error.to_string())
-}
-
-pub fn forget_login(app: &AppHandle) -> Result<(), String> {
-    let marker = login_marker(app)?;
+pub fn clear_legacy_login(app: &AppHandle) -> Result<(), String> {
+    let marker = legacy_login_marker(app)?;
     if marker.exists() {
         std::fs::remove_file(marker).map_err(|error| error.to_string())?;
     }
-    let main_window = app.get_webview_window(MAIN_WINDOW_LABEL).ok_or("main window not found")?;
-    main_window.clear_all_browsing_data().map_err(|error| error.to_string())
+    Ok(())
+}
+
+fn is_riot_domain(domain: &str) -> bool {
+    let host = domain.trim_start_matches('.');
+    RIOT_COOKIE_DOMAINS
+        .iter()
+        .any(|riot| host == *riot || host.strip_suffix(riot).is_some_and(|prefix| prefix.ends_with('.')))
+}
+
+fn delete_riot_cookies(window: &WebviewWindow) -> Result<(), String> {
+    for cookie in window.cookies().map_err(|error| error.to_string())? {
+        if cookie.domain().is_some_and(is_riot_domain) {
+            window.delete_cookie(cookie).map_err(|error| error.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+pub fn forget_login(app: &AppHandle, profile: LoginProfile) -> Result<(), String> {
+    let window = login_window(app, profile)?;
+    match profile {
+        LoginProfile::Shared => delete_riot_cookies(&window),
+        LoginProfile::Isolated(_) => window.clear_all_browsing_data().map_err(|error| error.to_string()),
+    }
 }
 
 struct CachedTokens {
@@ -240,12 +318,18 @@ struct CachedTokens {
 
 pub struct WebLogin {
     app: AppHandle,
+    profile: LoginProfile,
     http: reqwest::Client,
     cached: tokio::sync::Mutex<CachedTokens>,
 }
 
 impl WebLogin {
-    pub async fn new(app: AppHandle, http: reqwest::Client, auth: &AuthTokens) -> Result<Self, String> {
+    pub async fn new(
+        app: AppHandle,
+        profile: LoginProfile,
+        http: reqwest::Client,
+        auth: &AuthTokens,
+    ) -> Result<Self, String> {
         let entitlements_token = fetch_entitlements(&http, &auth.access_token).await?;
         let cached = CachedTokens {
             tokens: Tokens {
@@ -256,6 +340,7 @@ impl WebLogin {
         };
         Ok(Self {
             app,
+            profile,
             http,
             cached: tokio::sync::Mutex::new(cached),
         })
@@ -266,7 +351,7 @@ impl WebLogin {
         if SystemTime::now() + TOKEN_REFRESH_MARGIN < cached.expires_at {
             return Ok(cached.tokens.clone());
         }
-        let auth = authorize(&self.app, LoginMode::Silent).await?;
+        let auth = authorize(&self.app, self.profile, LoginMode::Silent).await?;
         cached.tokens = Tokens {
             entitlements_token: fetch_entitlements(&self.http, &auth.access_token).await?,
             access_token: auth.access_token,
@@ -309,6 +394,22 @@ mod tests {
     fn should_ignore_redirect_when_tokens_are_missing() {
         let url: Url = "https://playvalorant.com/opt_in#error=login_required".parse().unwrap();
         assert_eq!(parse_redirect(&url), None);
+    }
+
+    #[test]
+    fn should_restore_profile_when_read_back_from_text() {
+        for profile in [LoginProfile::Shared, LoginProfile::Isolated(42), LoginProfile::Isolated(u128::MAX)] {
+            assert_eq!(profile.to_string().parse(), Ok(profile));
+        }
+        assert!("not a profile".parse::<LoginProfile>().is_err());
+    }
+
+    #[test]
+    fn should_match_only_riot_hosts_when_filtering_cookies() {
+        assert!(is_riot_domain(".riotgames.com"));
+        assert!(is_riot_domain("auth.riotgames.com"));
+        assert!(!is_riot_domain("notriotgames.com"));
+        assert!(!is_riot_domain("localhost"));
     }
 
     #[test]

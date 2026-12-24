@@ -79,6 +79,8 @@ export function useMatchSync(client: RiotClient | null): SyncState {
     if (!client) return;
     let isCurrent = true;
     setIsSyncing(true);
+    setReport(null);
+    setProgress(null);
     setError(null);
     client
       .syncMatches((next) => {

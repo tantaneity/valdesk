@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -150,6 +151,9 @@ async fn store_matches(
 ) -> SyncReport {
     let mut report = SyncReport { new_matches: 0, failed_matches: 0, new_rank_updates: 0 };
     for (index, match_id) in match_ids.iter().enumerate() {
+        if session.is_retired() {
+            break;
+        }
         match store_match(session, database, match_id).await {
             Ok(()) => report.new_matches += 1,
             Err(error) => {
@@ -165,11 +169,14 @@ async fn store_matches(
 
 pub async fn sync_matches(app: &AppHandle, session: &RiotSession, database: &Mutex<Database>) -> Result<SyncReport, String> {
     let _sync_guard = SYNC_LOCK.lock().await;
-    let missing = missing_match_ids(session, database, session.puuid(), usize::MAX).await?;
+    let new_rank_updates = sync_rank_updates(session, database, session.puuid(), usize::MAX).await?;
+    let mut missing = missing_match_ids(session, database, session.puuid(), usize::MAX).await?;
+    let ranked = database.lock().map_err(|_| POISONED_DATABASE)?.ranked_match_ids_without_details(session.puuid())?;
+    let listed: HashSet<String> = missing.iter().cloned().collect();
+    missing.extend(ranked.into_iter().filter(|match_id| !listed.contains(match_id)));
     report_progress(app, 0, missing.len());
-    let mut report = store_matches(session, database, &missing, |done| report_progress(app, done, missing.len())).await;
-    report.new_rank_updates = sync_rank_updates(session, database, session.puuid(), usize::MAX).await?;
-    Ok(report)
+    let report = store_matches(session, database, &missing, |done| report_progress(app, done, missing.len())).await;
+    Ok(SyncReport { new_rank_updates, ..report })
 }
 
 pub async fn sync_player(

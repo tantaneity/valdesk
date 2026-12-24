@@ -5,9 +5,13 @@ import { flushSync } from "react-dom";
 import type { ReactNode } from "react";
 
 import "./App.css";
+import { EquippedPresetContext, useAutoLoadout, useEquippedPreset } from "./autoLoadout";
+import { AccountMenu } from "./components/AccountMenu";
 import { PlayerSearch } from "./components/PlayerSearch";
-import { Icon, PlayerCardArt, RankBadge, RankName, TooltipLayer } from "./components/ui";
+import { Icon, RankBadge, RankName, TooltipLayer } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
+import { connect } from "./connection";
+import type { Connection } from "./connection";
 import { SUPPORT_URL } from "./constants";
 import {
   NavigatorContext,
@@ -20,10 +24,6 @@ import {
 } from "./hooks";
 import type { Detail } from "./hooks";
 import { fetchCompetitiveTiers } from "./riot/content";
-import { connectLiveClient, signInWithRiot, signOutFromRiot } from "./riot/liveClient";
-import type { LiveConnection } from "./riot/liveClient";
-import { MockRiotClient } from "./riot/mockClient";
-import type { RiotClient } from "./riot/types";
 import { LiveView } from "./views/LiveView";
 import { LoadoutView } from "./views/LoadoutView";
 import { MatchesView } from "./views/MatchesView";
@@ -44,19 +44,11 @@ const ROUTES = [
 
 type RouteId = (typeof ROUTES)[number]["id"];
 
-interface Connection {
-  client: RiotClient;
-  isWebLogin: boolean;
-  demoReason: string | null;
-}
-
-const BROWSER_PREVIEW_REASON = "Browser preview";
-const SIGNED_OUT_REASON = "Signed out";
 const FIRST_RANKED_TIER = 3;
 const TIER_COLOR_HEX_LENGTH = 6;
 const ACCENT_PROPERTY = "--accent";
 const ACCENT_STORAGE_KEY = "valdesk.accent";
-const TIER_STORAGE_KEY = "valdesk.tier";
+const TIER_STORAGE_KEY_PREFIX = "valdesk.tier.";
 
 export function applyStoredAccent() {
   const stored = localStorage.getItem(ACCENT_STORAGE_KEY);
@@ -114,9 +106,10 @@ function RankAccent({ onSettled, onPromoted }: RankAccentProps) {
       root.removeProperty(ACCENT_PROPERTY);
       localStorage.removeItem(ACCENT_STORAGE_KEY);
     }
-    const storedTier = Number(localStorage.getItem(TIER_STORAGE_KEY) ?? 0);
+    const tierKey = `${TIER_STORAGE_KEY_PREFIX}${client.puuid}`;
+    const storedTier = Number(localStorage.getItem(tierKey) ?? 0);
     if (storedTier >= FIRST_RANKED_TIER && rank.data.tier > storedTier) onPromoted(rank.data.tier);
-    localStorage.setItem(TIER_STORAGE_KEY, String(rank.data.tier));
+    localStorage.setItem(tierKey, String(rank.data.tier));
     onSettled();
   }, [rank.data, rank.isLoading]);
 
@@ -164,86 +157,6 @@ function Splash({ isDone }: { isDone: boolean }) {
   );
 }
 
-function demoConnection(reason: string): Connection {
-  return { client: new MockRiotClient(), isWebLogin: false, demoReason: reason };
-}
-
-async function openConnection(open: () => Promise<LiveConnection>): Promise<Connection> {
-  try {
-    return { ...(await open()), demoReason: null };
-  } catch (reason) {
-    return demoConnection(String(reason));
-  }
-}
-
-async function connect(): Promise<Connection> {
-  return isTauri() ? openConnection(connectLiveClient) : demoConnection(BROWSER_PREVIEW_REASON);
-}
-
-async function signOut(): Promise<Connection> {
-  await signOutFromRiot();
-  return demoConnection(SIGNED_OUT_REASON);
-}
-
-interface AccountProps {
-  connection: Connection;
-  onConnectionChange: (connection: Connection) => void;
-}
-
-function Account({ connection, onConnectionChange }: AccountProps) {
-  const client = useRiotClient();
-  const identity = useAsync(() => client.getIdentity(), [client]);
-  const [isBusy, setIsBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const runAction = async (action: () => Promise<Connection>) => {
-    setIsBusy(true);
-    try {
-      onConnectionChange(await action());
-      setActionError(null);
-    } catch (reason) {
-      setActionError(String(reason));
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  return (
-    <div className="account">
-      {actionError && <span className="error-text">{actionError}</span>}
-      {connection.demoReason && (
-        <span className="demo-flag" data-tip={connection.demoReason}>
-          Demo
-        </span>
-      )}
-      {connection.demoReason && isTauri() && (
-        <>
-          <button className="text-button" disabled={isBusy} onClick={() => runAction(connect)}>
-            Retry
-          </button>
-          <button className="button primary" disabled={isBusy} onClick={() => runAction(() => openConnection(signInWithRiot))}>
-            Sign in with Riot
-          </button>
-        </>
-      )}
-      {identity.data && (
-        <>
-          <PlayerCardArt cardId={identity.data.playerCardId} variant="smallArt" />
-          <span className="account-name">
-            {identity.data.gameName}
-            {identity.data.tagLine && <span className="tag">#{identity.data.tagLine}</span>}
-          </span>
-        </>
-      )}
-      {connection.isWebLogin && (
-        <button className="text-button" disabled={isBusy} onClick={() => runAction(signOut)}>
-          Sign out
-        </button>
-      )}
-    </div>
-  );
-}
-
 async function openSupportPage() {
   if (isTauri()) {
     await openUrl(SUPPORT_URL);
@@ -254,6 +167,7 @@ async function openSupportPage() {
 
 function StatusBar() {
   const sync = useSync();
+  const equipped = useEquippedPreset();
   const percent = sync.progress && sync.progress.total > 0 ? (sync.progress.done / sync.progress.total) * 100 : 0;
   let message = "Matches up to date";
   if (sync.isSyncing) {
@@ -266,6 +180,7 @@ function StatusBar() {
   return (
     <footer className="statusbar">
       <span>{message}</span>
+      {equipped && <span>Equipped “{equipped.presetName}” for this match</span>}
       <UpdateNotice />
       {sync.isSyncing && (
         <div className="sync-track">
@@ -296,6 +211,13 @@ export default function App() {
     back: () => withViewTransition(() => setDetails((stack) => stack.slice(0, -1))),
   };
   const sync = useMatchSync(connection?.client ?? null);
+  const equippedPreset = useAutoLoadout(connection?.client ?? null);
+  const changeConnection = (next: Connection) => {
+    setConnection(next);
+    setDetails([]);
+    setVisitedRoutes([routeId]);
+    setPromotedTier(null);
+  };
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -318,10 +240,11 @@ export default function App() {
     <RiotClientContext.Provider value={connection?.client ?? null}>
       <SyncContext.Provider value={sync}>
         <NavigatorContext.Provider value={navigator}>
+        <EquippedPresetContext.Provider value={equippedPreset}>
         <div className="app">
           <Splash isDone={connection !== null && isAccentReady} />
           <TooltipLayer />
-          {connection && <RankAccent onSettled={() => setIsAccentReady(true)} onPromoted={setPromotedTier} />}
+          {connection && <RankAccent key={`rank-${connection.client.puuid}`} onSettled={() => setIsAccentReady(true)} onPromoted={setPromotedTier} />}
           {promotedTier !== null && <RankUpBurst tier={promotedTier} onDone={() => setPromotedTier(null)} />}
           <aside className="sidebar">
             <div className="wordmark">
@@ -348,10 +271,10 @@ export default function App() {
             </nav>
             <div className="sidebar-foot">
               {connection && <StatusBar />}
-              {connection && <Account connection={connection} onConnectionChange={setConnection} />}
+              {connection && <AccountMenu connection={connection} onConnectionChange={changeConnection} />}
             </div>
           </aside>
-          <main className="page">
+          <main className="page" key={connection?.client.puuid}>
             <div className="page-title">
               <h1>{detail ? DETAIL_TITLES[detail.kind] : route.label}</h1>
               {detail && (
@@ -374,6 +297,7 @@ export default function App() {
               ))}
           </main>
         </div>
+        </EquippedPresetContext.Provider>
         </NavigatorContext.Provider>
       </SyncContext.Provider>
     </RiotClientContext.Provider>

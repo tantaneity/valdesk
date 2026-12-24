@@ -59,6 +59,14 @@ CREATE TABLE IF NOT EXISTS rank_updates (
     PRIMARY KEY (match_id, puuid)
 );
 CREATE INDEX IF NOT EXISTS rank_updates_puuid_time ON rank_updates(puuid, started_at);
+CREATE TABLE IF NOT EXISTS accounts (
+    puuid TEXT PRIMARY KEY,
+    login_profile TEXT,
+    game_name TEXT NOT NULL DEFAULT '',
+    tag_line TEXT NOT NULL DEFAULT '',
+    card_id TEXT NOT NULL DEFAULT '',
+    last_used_at INTEGER NOT NULL
+);
 ";
 
 #[derive(Deserialize)]
@@ -139,12 +147,12 @@ pub struct RankedGame {
     pub had_afk_penalty: bool,
 }
 
-fn sql_error(error: rusqlite::Error) -> String {
+pub(crate) fn sql_error(error: rusqlite::Error) -> String {
     format!("database: {error}")
 }
 
 pub struct Database {
-    connection: Connection,
+    pub(crate) connection: Connection,
 }
 
 impl Database {
@@ -163,6 +171,23 @@ impl Database {
             .query_map([], |row| row.get::<_, String>(0))
             .map_err(sql_error)?
             .collect::<Result<HashSet<_>, _>>()
+            .map_err(sql_error)?;
+        Ok(ids)
+    }
+
+    pub fn ranked_match_ids_without_details(&self, puuid: &str) -> Result<Vec<String>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT match_id FROM rank_updates
+                 WHERE puuid = ?1 AND match_id NOT IN (SELECT match_id FROM matches)
+                 ORDER BY started_at DESC",
+            )
+            .map_err(sql_error)?;
+        let ids = statement
+            .query_map([puuid], |row| row.get::<_, String>(0))
+            .map_err(sql_error)?
+            .collect::<Result<Vec<_>, _>>()
             .map_err(sql_error)?;
         Ok(ids)
     }
@@ -314,7 +339,7 @@ impl Database {
             .map_err(sql_error)
     }
 
-    pub fn competitive_details_json(&self, puuid: &str, limit: i64) -> Result<Vec<String>, String> {
+    pub fn queue_details_json(&self, puuid: &str, queue_id: &str, limit: i64) -> Result<Vec<String>, String> {
         let mut statement = self
             .connection
             .prepare(
@@ -323,25 +348,26 @@ impl Database {
             )
             .map_err(sql_error)?;
         let rows = statement
-            .query_map(params![puuid, COMPETITIVE_QUEUE, limit], |row| row.get(0))
+            .query_map(params![puuid, queue_id, limit], |row| row.get(0))
             .map_err(sql_error)?;
         rows.collect::<Result<Vec<String>, _>>().map_err(sql_error)
     }
 
-    pub fn teammates(&self, puuid: &str, min_games: i64) -> Result<Vec<Teammate>, String> {
+    pub fn teammates(&self, puuid: &str, queue_id: &str, min_games: i64) -> Result<Vec<Teammate>, String> {
         let mut statement = self
             .connection
             .prepare(
                 "SELECT other.puuid, COUNT(*), SUM(me.won) FROM match_players me
+                 JOIN matches m ON m.match_id = me.match_id
                  JOIN match_players other
                    ON other.match_id = me.match_id AND other.team_id = me.team_id AND other.puuid != me.puuid
-                 WHERE me.puuid = ?1
-                 GROUP BY other.puuid HAVING COUNT(*) >= ?2
+                 WHERE me.puuid = ?1 AND m.queue_id = ?2
+                 GROUP BY other.puuid HAVING COUNT(*) >= ?3
                  ORDER BY COUNT(*) DESC",
             )
             .map_err(sql_error)?;
         let rows = statement
-            .query_map(params![puuid, min_games], |row| {
+            .query_map(params![puuid, queue_id, min_games], |row| {
                 Ok(Teammate { puuid: row.get(0)?, games: row.get(1)?, wins: row.get(2)? })
             })
             .map_err(sql_error)?;
@@ -472,7 +498,38 @@ mod tests {
         insert_line(&database, "m1", "mate", "Blue");
         insert_line(&database, "m2", "mate", "Blue");
         insert_line(&database, "m3", "stranger", "Blue");
-        let teammates = database.teammates(PLAYER, 2).unwrap();
+        let teammates = database.teammates(PLAYER, COMPETITIVE_QUEUE, 2).unwrap();
         assert_eq!(teammates, vec![Teammate { puuid: "mate".to_string(), games: 2, wins: 2 }]);
+    }
+
+    #[test]
+    fn should_read_only_requested_mode_when_player_has_several() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        insert_match(&database, "ranked", 1, "card");
+        insert_match(&database, "casual", 2, "card");
+        insert_line(&database, "ranked", "mate", "Blue");
+        insert_line(&database, "casual", "mate", "Blue");
+        database.connection.execute("UPDATE matches SET queue_id = 'hurm' WHERE match_id = 'casual'", []).unwrap();
+        assert_eq!(database.queue_details_json(PLAYER, "hurm", 10).unwrap().len(), 1);
+        assert_eq!(database.teammates(PLAYER, "hurm", 1).unwrap()[0].games, 1);
+        assert!(database.queue_details_json(PLAYER, "unrated", 10).unwrap().is_empty());
+    }
+
+    #[test]
+    fn should_list_ranked_games_newest_first_when_details_are_missing() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        insert_match(&database, "saved", 3, "card");
+        for (match_id, puuid, started_at) in
+            [("saved", PLAYER, 3), ("older", PLAYER, 1), ("newer", PLAYER, 2), ("foreign", "other", 2)]
+        {
+            database
+                .connection
+                .execute(
+                    "INSERT INTO rank_updates VALUES (?1, ?2, ?3, 'map', 'season', 1, 1, 0, 0, 0, 0, 0)",
+                    params![match_id, puuid, started_at],
+                )
+                .unwrap();
+        }
+        assert_eq!(database.ranked_match_ids_without_details(PLAYER).unwrap(), ["newer", "older"]);
     }
 }

@@ -1,3 +1,4 @@
+mod accounts;
 mod analytics;
 mod db;
 mod match_details;
@@ -9,6 +10,7 @@ mod web_auth;
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use accounts::SavedAccount;
 use analytics::Insights;
 use db::{Database, MatchRow, PlayerCard, Teammate};
 use riot::{RiotSession, Service, SessionInfo};
@@ -16,16 +18,18 @@ use round_stats::{MatchRounds, RoundStats};
 use sync::SyncReport;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WindowEvent};
-use web_auth::LoginMode;
+use web_auth::{LoginMode, LoginProfile};
 
 #[derive(Default)]
 struct AppState {
     session: RwLock<Option<Arc<RiotSession>>>,
+    unused_profile: Mutex<Option<LoginProfile>>,
 }
-
 
 const POISONED_LOCK: &str = "session lock poisoned";
 const POISONED_DATABASE: &str = "database lock poisoned";
+const POISONED_PROFILE: &str = "login profile lock poisoned";
+const ACCOUNT_NOT_AVAILABLE: &str = "sign in to this account or open it in Riot Client";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
 const MAX_PLAYER_MATCH_COUNT: usize = 100;
 const ROUND_STATS_MATCHES: i64 = 100;
@@ -33,7 +37,26 @@ const TEAMMATE_MIN_GAMES: i64 = 3;
 
 impl AppState {
     fn store(&self, session: Option<RiotSession>) -> Result<(), String> {
-        *self.session.write().map_err(|_| POISONED_LOCK)? = session.map(Arc::new);
+        let mut slot = self.session.write().map_err(|_| POISONED_LOCK)?;
+        if let Some(previous) = slot.take() {
+            previous.retire();
+        }
+        *slot = session.map(Arc::new);
+        Ok(())
+    }
+
+    fn profile_for_new_login(&self) -> Result<LoginProfile, String> {
+        let mut unused = self.unused_profile.lock().map_err(|_| POISONED_PROFILE)?;
+        let profile = match *unused {
+            Some(profile) => profile,
+            None => LoginProfile::create()?,
+        };
+        *unused = Some(profile);
+        Ok(profile)
+    }
+
+    fn mark_profile_used(&self, profile: LoginProfile) -> Result<(), String> {
+        self.unused_profile.lock().map_err(|_| POISONED_PROFILE)?.take_if(|unused| *unused == profile);
         Ok(())
     }
 
@@ -46,29 +69,112 @@ impl AppState {
     }
 }
 
-async fn connect_web(app: &AppHandle, mode: LoginMode) -> Result<(RiotSession, SessionInfo), String> {
-    let auth = web_auth::authorize(app, mode).await?;
-    let connected = RiotSession::connect_web(app.clone(), auth).await?;
-    web_auth::remember_login(app)?;
+type Connected = (RiotSession, SessionInfo);
+
+fn now_ms() -> Result<i64, String> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as i64)
+        .map_err(|error| error.to_string())
+}
+
+async fn connect_web(
+    app: &AppHandle,
+    database: &Mutex<Database>,
+    profile: LoginProfile,
+    mode: LoginMode,
+) -> Result<Connected, String> {
+    let auth = web_auth::authorize(app, profile, mode).await?;
+    let connected = RiotSession::connect_web(app.clone(), profile, auth).await?;
+    let replaced = database
+        .lock()
+        .map_err(|_| POISONED_DATABASE)?
+        .remember_account(connected.0.puuid(), Some(profile), now_ms()?)?;
+    if let Some(Err(error)) = replaced.map(|old_profile| web_auth::forget_login(app, old_profile)) {
+        eprintln!("could not clear the replaced login: {error}");
+    }
+    web_auth::clear_legacy_login(app)?;
     Ok(connected)
 }
 
+async fn connect_local(database: &Mutex<Database>) -> Result<Connected, String> {
+    let connected = RiotSession::connect_local().await?;
+    database
+        .lock()
+        .map_err(|_| POISONED_DATABASE)?
+        .remember_account(connected.0.puuid(), None, now_ms()?)?;
+    Ok(connected)
+}
+
+fn last_login_profile(app: &AppHandle, database: &Mutex<Database>) -> Result<Option<LoginProfile>, String> {
+    let saved = database.lock().map_err(|_| POISONED_DATABASE)?.latest_login_profile()?;
+    Ok(saved.or_else(|| web_auth::has_legacy_login(app).then_some(LoginProfile::Shared)))
+}
+
 #[tauri::command]
-async fn riot_connect(app: AppHandle, state: State<'_, AppState>) -> Result<SessionInfo, String> {
-    let (session, info) = match RiotSession::connect_local().await {
+async fn riot_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+) -> Result<SessionInfo, String> {
+    let (session, info) = match connect_local(&database).await {
         Ok(connected) => connected,
-        Err(local_error) if !web_auth::has_remembered_login(&app) => return Err(local_error),
-        Err(_) => connect_web(&app, LoginMode::Silent).await?,
+        Err(local_error) => {
+            let profile = last_login_profile(&app, &database)?.ok_or(local_error)?;
+            connect_web(&app, &database, profile, LoginMode::Silent).await?
+        }
     };
     state.store(Some(session))?;
     Ok(info)
 }
 
 #[tauri::command]
-async fn riot_login(app: AppHandle, state: State<'_, AppState>) -> Result<SessionInfo, String> {
-    let (session, info) = connect_web(&app, LoginMode::Interactive).await?;
+async fn riot_login(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: Option<String>,
+) -> Result<SessionInfo, String> {
+    let saved = match puuid {
+        Some(puuid) => database.lock().map_err(|_| POISONED_DATABASE)?.login_profile(&puuid)?,
+        None => None,
+    };
+    let profile = saved.map_or_else(|| state.profile_for_new_login(), Ok)?;
+    let (session, info) = connect_web(&app, &database, profile, LoginMode::Interactive).await?;
+    state.mark_profile_used(profile)?;
     state.store(Some(session))?;
     Ok(info)
+}
+
+#[tauri::command]
+async fn riot_switch(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: String,
+) -> Result<SessionInfo, String> {
+    let profile = database.lock().map_err(|_| POISONED_DATABASE)?.login_profile(&puuid)?;
+    let local = RiotSession::connect_local().await.ok().filter(|(session, _)| session.puuid() == puuid);
+    let (session, info) = match (local, profile) {
+        (Some(connected), _) => {
+            database.lock().map_err(|_| POISONED_DATABASE)?.remember_account(&puuid, None, now_ms()?)?;
+            connected
+        }
+        (None, Some(profile)) => connect_web(&app, &database, profile, LoginMode::Silent).await?,
+        (None, None) => return Err(ACCOUNT_NOT_AVAILABLE.to_string()),
+    };
+    state.store(Some(session))?;
+    Ok(info)
+}
+
+#[tauri::command]
+async fn list_accounts(database: State<'_, Mutex<Database>>) -> Result<Vec<SavedAccount>, String> {
+    database.lock().map_err(|_| POISONED_DATABASE)?.list_accounts()
+}
+
+#[tauri::command]
+async fn describe_account(database: State<'_, Mutex<Database>>, account: SavedAccount) -> Result<(), String> {
+    database.lock().map_err(|_| POISONED_DATABASE)?.describe_account(&account)
 }
 
 #[tauri::command]
@@ -77,9 +183,21 @@ async fn get_own_presence(state: State<'_, AppState>) -> Result<Option<String>, 
 }
 
 #[tauri::command]
-async fn riot_logout(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    web_auth::forget_login(&app)?;
-    state.store(None)
+async fn riot_logout(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    database: State<'_, Mutex<Database>>,
+    puuid: String,
+) -> Result<(), String> {
+    let profile = database.lock().map_err(|_| POISONED_DATABASE)?.login_profile(&puuid)?;
+    if let Some(profile) = profile {
+        web_auth::forget_login(&app, profile)?;
+    }
+    database.lock().map_err(|_| POISONED_DATABASE)?.remove_account(&puuid)?;
+    if state.current().is_ok_and(|session| session.puuid() == puuid) {
+        state.store(None)?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -141,10 +259,14 @@ async fn get_round_stats(
     state: State<'_, AppState>,
     database: State<'_, Mutex<Database>>,
     puuid: Option<String>,
+    queue_id: String,
 ) -> Result<RoundStats, String> {
     let session = state.current()?;
     let player = puuid.as_deref().unwrap_or(session.puuid());
-    let documents = database.lock().map_err(|_| POISONED_DATABASE)?.competitive_details_json(player, ROUND_STATS_MATCHES)?;
+    let documents = database
+        .lock()
+        .map_err(|_| POISONED_DATABASE)?
+        .queue_details_json(player, &queue_id, ROUND_STATS_MATCHES)?;
     let facts = documents
         .iter()
         .map(|document| round_stats::match_facts(document, player))
@@ -157,10 +279,11 @@ async fn get_teammates(
     state: State<'_, AppState>,
     database: State<'_, Mutex<Database>>,
     puuid: Option<String>,
+    queue_id: String,
 ) -> Result<Vec<Teammate>, String> {
     let session = state.current()?;
     let player = puuid.as_deref().unwrap_or(session.puuid());
-    database.lock().map_err(|_| POISONED_DATABASE)?.teammates(player, TEAMMATE_MIN_GAMES)
+    database.lock().map_err(|_| POISONED_DATABASE)?.teammates(player, &queue_id, TEAMMATE_MIN_GAMES)
 }
 
 #[tauri::command]
@@ -181,11 +304,7 @@ async fn get_match_rounds(
 async fn get_insights(state: State<'_, AppState>, database: State<'_, Mutex<Database>>) -> Result<Insights, String> {
     let session = state.current()?;
     let games = database.lock().map_err(|_| POISONED_DATABASE)?.ranked_games(session.puuid())?;
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|error| error.to_string())?
-        .as_millis() as i64;
-    Ok(analytics::build_insights(&games, now_ms))
+    Ok(analytics::build_insights(&games, now_ms()?))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -208,7 +327,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             riot_connect,
             riot_login,
+            riot_switch,
             riot_logout,
+            list_accounts,
+            describe_account,
             riot_request,
             sync_matches,
             sync_player_matches,

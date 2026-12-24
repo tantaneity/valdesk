@@ -10,6 +10,7 @@ import type {
   MatchRounds,
   RoundStats,
   RoundScore,
+  SavedAccount,
   Teammate,
   LiveMatch,
   MatchRow,
@@ -450,16 +451,16 @@ class LiveRiotClient implements RiotClient {
     return invoke<Insights>("get_insights");
   }
 
-  getRoundStats(puuid?: string): Promise<RoundStats> {
-    return invoke<RoundStats>("get_round_stats", { puuid: puuid ?? null });
+  getRoundStats(puuid: string, queueId: string): Promise<RoundStats> {
+    return invoke<RoundStats>("get_round_stats", { puuid, queueId });
   }
 
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds> {
     return invoke<MatchRounds>("get_match_rounds", { matchId, puuid });
   }
 
-  getTeammates(puuid?: string): Promise<Teammate[]> {
-    return invoke<Teammate[]>("get_teammates", { puuid: puuid ?? null });
+  getTeammates(puuid: string, queueId: string): Promise<Teammate[]> {
+    return invoke<Teammate[]>("get_teammates", { puuid, queueId });
   }
 
   async getRoundScore(): Promise<RoundScore | null> {
@@ -537,11 +538,24 @@ class LiveRiotClient implements RiotClient {
   }
 }
 
-async function openSession(command: "riot_connect" | "riot_login"): Promise<LiveConnection> {
-  const session = await invoke<SessionInfo>(command);
+type SessionCommand = "riot_connect" | "riot_login" | "riot_switch";
+
+async function openSession(command: SessionCommand, puuid?: string): Promise<LiveConnection> {
+  const session = await invoke<SessionInfo>(command, { puuid: puuid ?? null });
   return { client: new LiveRiotClient(session.puuid), isWebLogin: session.isWebLogin };
 }
 
 export const connectLiveClient = () => openSession("riot_connect");
-export const signInWithRiot = () => openSession("riot_login");
-export const signOutFromRiot = () => invoke<void>("riot_logout");
+export const addLiveAccount = () => openSession("riot_login");
+export const listLiveAccounts = () => invoke<SavedAccount[]>("list_accounts");
+export const describeLiveAccount = (account: SavedAccount) => invoke<void>("describe_account", { account });
+export const removeLiveAccount = (puuid: string) => invoke<void>("riot_logout", { puuid });
+
+export async function switchLiveAccount(puuid: string): Promise<LiveConnection> {
+  try {
+    return await openSession("riot_switch", puuid);
+  } catch (reason) {
+    console.warn("saved login did not work, asking to sign in", reason);
+    return openSession("riot_login", puuid);
+  }
+}

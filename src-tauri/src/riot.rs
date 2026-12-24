@@ -1,11 +1,12 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::AppHandle;
 
-use crate::web_auth::{self, AuthTokens, WebLogin};
+use crate::web_auth::{self, AuthTokens, LoginProfile, WebLogin};
 
 const LOCAL_HOST: &str = "https://127.0.0.1";
 const RATE_LIMIT_BACKOFF: Duration = Duration::from_secs(3);
@@ -21,6 +22,7 @@ const GLZ_REGION_END: &str = "-1.";
 const PVP_DOMAIN: &str = ".a.pvp.net";
 const ACCOUNT_API: &str = "https://api.account.riotgames.com";
 const LOCKFILE_FIELD_COUNT: usize = 5;
+const RETIRED_SESSION: &str = "account was switched";
 const DEBUG_BODY_PREVIEW_CHARS: usize = 600;
 const CLIENT_PLATFORM: &str = "ew0KCSJwbGF0Zm9ybVR5cGUiOiAiUEMiLA0KCSJwbGF0Zm9ybU9TIjogIldpbmRvd3MiLA0KCSJwbGF0Zm9ybU9TVmVyc2lvbiI6ICIxMC4wLjE5MDQyLjEuMjU2LjY0Yml0IiwNCgkicGxhdGZvcm1DaGlwc2V0IjogIlVua25vd24iDQp9";
 
@@ -209,6 +211,7 @@ pub struct RiotSession {
     deployment: Deployment,
     client_version: String,
     http: reqwest::Client,
+    is_retired: AtomicBool,
 }
 
 impl RiotSession {
@@ -217,18 +220,24 @@ impl RiotSession {
         let puuid = local.fetch_tokens().await?.subject;
         let http = reqwest::Client::new();
         let client_version = fetch_client_version(&http).await?;
-        let session = Self { puuid, source: TokenSource::Local(local), deployment, client_version, http };
+        let source = TokenSource::Local(local);
+        let session = Self { puuid, source, deployment, client_version, http, is_retired: AtomicBool::new(false) };
         let info = session.info();
         Ok((session, info))
     }
 
-    pub async fn connect_web(app: AppHandle, auth: AuthTokens) -> Result<(Self, SessionInfo), String> {
+    pub async fn connect_web(
+        app: AppHandle,
+        profile: LoginProfile,
+        auth: AuthTokens,
+    ) -> Result<(Self, SessionInfo), String> {
         let http = reqwest::Client::new();
         let puuid = web_auth::fetch_puuid(&http, &auth.access_token).await?;
         let deployment = web_auth::fetch_deployment(&http, &auth).await?;
         let client_version = fetch_client_version(&http).await?;
-        let web_login = WebLogin::new(app, http.clone(), &auth).await?;
-        let session = Self { puuid, source: TokenSource::Web(web_login), deployment, client_version, http };
+        let web_login = WebLogin::new(app, profile, http.clone(), &auth).await?;
+        let source = TokenSource::Web(web_login);
+        let session = Self { puuid, source, deployment, client_version, http, is_retired: AtomicBool::new(false) };
         let info = session.info();
         Ok((session, info))
     }
@@ -245,6 +254,14 @@ impl RiotSession {
 
     pub fn puuid(&self) -> &str {
         &self.puuid
+    }
+
+    pub fn retire(&self) {
+        self.is_retired.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_retired(&self) -> bool {
+        self.is_retired.load(Ordering::Relaxed)
     }
 
     fn info(&self) -> SessionInfo {
@@ -286,6 +303,9 @@ impl RiotSession {
         path: &str,
         body: Option<&Value>,
     ) -> Result<(reqwest::StatusCode, String), String> {
+        if self.is_retired() {
+            return Err(RETIRED_SESSION.to_string());
+        }
         let tokens = self.tokens().await?;
         let mut request = self
             .http

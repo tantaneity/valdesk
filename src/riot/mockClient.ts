@@ -31,6 +31,7 @@ import type {
   PlayerName,
   RiotClient,
   SeasonResult,
+  SavedAccount,
   Storefront,
   SyncProgress,
   SyncReport,
@@ -292,14 +293,30 @@ async function buildDemoLoadout(): Promise<Loadout> {
   return { guns, cardId: cards[0].uuid, titleId: titles[0].uuid, expressions };
 }
 
+export const DEMO_ACCOUNTS: SavedAccount[] = [
+  { puuid: DEMO_PUUID, gameName: DEMO_SELF_NAME, tagLine: "", cardId: DEMO_PLAYER_CARD_ID },
+  { puuid: "demo-second", gameName: "warmup only", tagLine: "alt", cardId: "9fb348bc-41a0-91ad-8a3e-818035c4e561" },
+];
+const DEMO_CASUAL_QUEUES = ["unrated", "hurm", "deathmatch", "swiftplay", "hurm"];
+const DEMO_CASUAL_MATCH_COUNT = 30;
+const DEMO_SINGLE_ROUND_QUEUES = new Set(["hurm", "deathmatch"]);
+const DEMO_TOTAL_MATCHES = DEMO_MATCH_COUNT + DEMO_CASUAL_MATCH_COUNT;
+
+const demoQueue = (index: number) =>
+  index < DEMO_MATCH_COUNT ? "competitive" : DEMO_CASUAL_QUEUES[index % DEMO_CASUAL_QUEUES.length];
+
 const DEMO_LIVE_MATCH_ID = "demo-live";
 const DEMO_ROUND_SCORE = { ally: 5, enemy: 3 };
 
 export class MockRiotClient implements RiotClient {
   readonly isDemo = true;
-  readonly puuid = DEMO_PUUID;
+  readonly puuid: string;
   private isQueueing = false;
   private loadout: Promise<Loadout> | null = null;
+
+  constructor(private readonly account: SavedAccount = DEMO_ACCOUNTS[0]) {
+    this.puuid = account.puuid;
+  }
 
   getLoadout(): Promise<Loadout> {
     this.loadout ??= buildDemoLoadout();
@@ -317,11 +334,11 @@ export class MockRiotClient implements RiotClient {
 
   async getIdentity(): Promise<PlayerIdentity> {
     return {
-      puuid: DEMO_PUUID,
-      gameName: DEMO_SELF_NAME,
-      tagLine: "",
+      puuid: this.puuid,
+      gameName: this.account.gameName,
+      tagLine: this.account.tagLine,
       accountLevel: 287,
-      playerCardId: DEMO_PLAYER_CARD_ID,
+      playerCardId: this.account.cardId,
       playerTitleId: DEMO_TITLE_ID,
       levelBorderId: null,
     };
@@ -416,7 +433,7 @@ export class MockRiotClient implements RiotClient {
       players: Array.from({ length: DEMO_LOBBY_SIZE }, (_, index) => {
         const isAlly = index < DEMO_LOBBY_SIZE / 2;
         return {
-          puuid: index === 0 ? DEMO_PUUID : `demo-player-${index}`,
+          puuid: index === 0 ? this.puuid : `demo-player-${index}`,
           teamId: DEMO_TEAMS[isAlly ? 0 : 1],
           isAlly,
           agentId: agents[(index * 3) % agents.length].uuid.toLowerCase(),
@@ -454,20 +471,22 @@ export class MockRiotClient implements RiotClient {
     const [maps, agents] = await Promise.all([fetchMaps(), fetchAgents()]);
     const competitiveMaps = maps.filter((map) => map.tacticalDescription);
     const history = buildRankedHistory(competitiveMaps.map((map) => map.mapUrl));
-    return Array.from({ length: Math.min(limit, DEMO_MATCH_COUNT) }, (_, index) => {
+    return Array.from({ length: Math.min(limit, DEMO_TOTAL_MATCHES) }, (_, index) => {
+      const queueId = demoQueue(index);
+      const isSingleRound = DEMO_SINGLE_ROUND_QUEUES.has(queueId);
       const ranked = history[index % history.length];
       const kills = DEMO_KILLS[index % DEMO_KILLS.length];
       const roundsLost = DEMO_ROUNDS_LOST[index % DEMO_ROUNDS_LOST.length];
       const won = roundsLost < ROUNDS_TO_WIN;
       const roundsWon = won ? ROUNDS_TO_WIN : roundsLost - 3;
-      const roundsPlayed = roundsWon + roundsLost;
+      const roundsPlayed = isSingleRound ? 1 : roundsWon + roundsLost;
       return {
         matchId: `demo-${index}`,
-        puuid: DEMO_PUUID,
+        puuid: this.puuid,
         teamId: DEMO_TEAMS[0],
         startedAt: ranked.startedAt - Math.floor(index / history.length) * MATCH_GAP_MS * history.length,
-        lengthMs: roundsPlayed * 100_000,
-        queueId: "competitive",
+        lengthMs: (roundsWon + roundsLost) * 100_000,
+        queueId,
         mapId: ranked.mapId,
         agentId: agents[index % DEMO_AGENT_POOL].uuid.toLowerCase(),
         competitiveTier: ranked.tierAfter,
@@ -485,20 +504,20 @@ export class MockRiotClient implements RiotClient {
         won,
         roundsWon,
         roundsLost,
-        rrEarned: won ? Math.abs(ranked.rankedRatingEarned) : -Math.abs(ranked.rankedRatingEarned),
+        rrEarned: queueId === "competitive" ? Math.abs(ranked.rankedRatingEarned) * (won ? 1 : -1) : null,
       };
     });
   }
 
   async getScoreboard(matchId: string): Promise<MatchRow[]> {
-    const [matches, agents] = await Promise.all([this.getMatches(DEMO_MATCH_COUNT), fetchAgents()]);
+    const [matches, agents] = await Promise.all([this.getMatches(DEMO_TOTAL_MATCHES), fetchAgents()]);
     const match = matches.find((candidate) => candidate.matchId === matchId) ?? matches[0];
     return Array.from({ length: DEMO_LOBBY_SIZE }, (_, index) => {
       const isOwnTeam = index < DEMO_LOBBY_SIZE / 2;
       const kills = DEMO_KILLS[(index * 5) % DEMO_KILLS.length];
       return {
         ...match,
-        puuid: index === 0 ? DEMO_PUUID : `demo-player-${index}`,
+        puuid: index === 0 ? this.puuid : `demo-player-${index}`,
         teamId: DEMO_TEAMS[isOwnTeam ? 0 : 1],
         agentId: agents[(index * 3) % agents.length].uuid.toLowerCase(),
         competitiveTier: match.competitiveTier - (index % 3),

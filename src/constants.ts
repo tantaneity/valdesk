@@ -1,3 +1,4 @@
+export const ALL_SAVED_MATCHES = 10_000;
 export const CONTENT_API = "https://valorant-api.com/v1";
 
 export const CURRENCY = {

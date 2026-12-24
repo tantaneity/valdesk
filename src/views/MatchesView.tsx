@@ -1,13 +1,18 @@
-import { AsyncContent, Figures, QueueName, TabSections } from "../components/ui";
-import { COMPETITIVE_QUEUE, STAT_TIPS } from "../constants";
+import { useState } from "react";
+
+import { AsyncContent, Figures, ModePicker, QueueName, TabSections } from "../components/ui";
+import { ALL_SAVED_MATCHES, STAT_TIPS } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
+import { ALL_MODES, countModes, inMode, isFreeForAll } from "../riot/modes";
 import type { MatchRow } from "../riot/types";
 
-const MATCH_LIMIT = 200;
+const ROWS_PER_PAGE = 100;
 const SINGLE_ROUND = 1;
+const SUMMARY_FIGURES = 6;
+const MS_PER_HOUR = 3_600_000;
 export const NOT_APPLICABLE = "·";
 const HISTORY_TABS = [
   { id: "history", label: "History" },
@@ -28,7 +33,11 @@ function sum(matches: MatchRow[], pick: (match: MatchRow) => number): number {
   return matches.reduce((total, match) => total + pick(match), 0);
 }
 
-const winRate = (matches: MatchRow[]) => formatPercent(matches.filter((match) => match.won).length / matches.length);
+function winRate(matches: MatchRow[]): string {
+  const teamGames = matches.filter((match) => !isFreeForAll(match.queueId));
+  const counted = teamGames.length > 0 ? teamGames : matches;
+  return formatPercent(counted.filter((match) => match.won).length / counted.length);
+}
 const killDeathRatio = (matches: MatchRow[]) =>
   formatDecimal(sum(matches, (match) => match.kills) / Math.max(sum(matches, (match) => match.deaths), 1), 2);
 
@@ -36,27 +45,42 @@ function perRoundAverage(matches: MatchRow[], pick: (match: MatchRow) => number)
   return formatDecimal(sum(matches, pick) / Math.max(sum(matches, (match) => match.roundsPlayed), 1), 0);
 }
 
-function SummaryStrip({ matches }: { matches: MatchRow[] }) {
-  const figures = [
-    { label: "ranked games", value: String(matches.length) },
-    { label: "win rate", value: winRate(matches) },
+const perGame = (matches: MatchRow[], pick: (match: MatchRow) => number) =>
+  formatDecimal(sum(matches, pick) / Math.max(matches.length, 1), 1);
+const hoursPlayed = (matches: MatchRow[]) => `${formatDecimal(sum(matches, (match) => match.lengthMs) / MS_PER_HOUR, 1)}h`;
+
+function summaryFigures(matches: MatchRow[]) {
+  const isRounds = matches.every(isRoundBased);
+  const hasDamage = matches.every(hasDamageData);
+  const hits = matches.filter((match) => match.headshots + match.bodyshots + match.legshots > 0);
+  return [
+    { label: "games", value: String(matches.length) },
+    { label: matches.every((match) => isFreeForAll(match.queueId)) ? "1st place" : "win rate", value: winRate(matches) },
     { label: "k / d", value: killDeathRatio(matches) },
-    { label: "acs", value: perRoundAverage(matches, (match) => match.score) },
-    { label: "adr", value: perRoundAverage(matches, (match) => match.damage) },
-    {
-      label: "headshot",
-      value: formatPercent(
-        shotShare(
-          sum(matches, (match) => match.headshots),
-          sum(matches, (match) => match.bodyshots),
-          sum(matches, (match) => match.legshots),
-        ),
-      ),
-    },
-  ];
-  return (
-    <Figures figures={figures} />
-  );
+    ...(isRounds ? [{ label: "acs", value: perRoundAverage(matches, (match) => match.score) }] : []),
+    ...(hasDamage ? [{ label: "adr", value: perRoundAverage(matches, (match) => match.damage) }] : []),
+    ...(hits.length > 0
+      ? [
+          {
+            label: "headshot",
+            value: formatPercent(
+              shotShare(
+                sum(hits, (match) => match.headshots),
+                sum(hits, (match) => match.bodyshots),
+                sum(hits, (match) => match.legshots),
+              ),
+            ),
+          },
+        ]
+      : []),
+    { label: "kills a game", value: perGame(matches, (match) => match.kills) },
+    { label: "deaths a game", value: perGame(matches, (match) => match.deaths) },
+    { label: "time played", value: hoursPlayed(matches) },
+  ].slice(0, SUMMARY_FIGURES);
+}
+
+export function SummaryStrip({ matches }: { matches: MatchRow[] }) {
+  return <Figures figures={summaryFigures(matches)} />;
 }
 
 interface BreakdownRow {
@@ -77,6 +101,7 @@ function groupMatches(matches: MatchRow[], keyOf: (match: MatchRow) => string): 
 
 function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
   const sorted = [...rows].sort((left, right) => right.matches.length - left.matches.length);
+  const isRounds = rows.every((row) => row.matches.every(isRoundBased));
   return (
     <table className="match-table breakdown">
       <thead>
@@ -84,7 +109,7 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
           <th>{title}</th>
           <th>Games</th>
           <th>Won</th>
-          <th data-tip={STAT_TIPS["ACS"]}>ACS</th>
+          {isRounds ? <th data-tip={STAT_TIPS["ACS"]}>ACS</th> : <th data-tip="Average kills per game">Kills</th>}
           <th data-tip={STAT_TIPS["K / D"]}>K / D</th>
         </tr>
       </thead>
@@ -99,7 +124,11 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
             </td>
             <td>{row.matches.length}</td>
             <td>{winRate(row.matches)}</td>
-            <td>{perRoundAverage(row.matches, (match) => match.score)}</td>
+            <td>
+              {isRounds
+                ? perRoundAverage(row.matches, (match) => match.score)
+                : perGame(row.matches, (match) => match.kills)}
+            </td>
             <td>{killDeathRatio(row.matches)}</td>
           </tr>
         ))}
@@ -111,11 +140,12 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
 export function StatCells({ match }: { match: MatchRow }) {
   const roundBased = isRoundBased(match);
   const withDamage = hasDamageData(match);
+  const hasHits = match.headshots + match.bodyshots + match.legshots > 0;
   return (
     <>
       <td>{roundBased ? formatDecimal(perRound(match.score, match), 0) : NOT_APPLICABLE}</td>
       <td>{withDamage ? formatDecimal(perRound(match.damage, match), 0) : NOT_APPLICABLE}</td>
-      <td>{withDamage ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
+      <td>{hasHits ? formatPercent(shotShare(match.headshots, match.bodyshots, match.legshots)) : NOT_APPLICABLE}</td>
       <td>{roundBased ? `${match.firstKills} / ${match.firstDeaths}` : NOT_APPLICABLE}</td>
     </>
   );
@@ -165,13 +195,13 @@ function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
   );
 }
 
-interface RankedOverviewProps {
+interface ModeOverviewProps {
   matches: MatchRow[];
   mapsByUrl: Map<string, GameMap>;
   agentsById: Map<string, Agent>;
 }
 
-function RankedOverview({ matches, mapsByUrl, agentsById }: RankedOverviewProps) {
+export function ModeOverview({ matches, mapsByUrl, agentsById }: ModeOverviewProps) {
   const byMap = [...groupMatches(matches, (match) => match.mapId)].map(([mapId, group]) => ({
     key: mapId,
     label: mapsByUrl.get(mapId)?.displayName ?? "Unknown",
@@ -200,26 +230,37 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
   const client = useRiotClient();
   const navigator = useNavigator();
   const { dataVersion } = useSync();
+  const [mode, setMode] = useState(ALL_MODES);
+  const [shownRows, setShownRows] = useState(ROWS_PER_PAGE);
+  const changeMode = (next: string) => {
+    setMode(next);
+    setShownRows(ROWS_PER_PAGE);
+  };
   const matches = useAsync(
-    () => Promise.all([client.getMatches(MATCH_LIMIT, puuid), fetchMapsByUrl(), fetchAgentsById()]),
+    () => Promise.all([client.getMatches(ALL_SAVED_MATCHES, puuid), fetchMapsByUrl(), fetchAgentsById()]),
     [client, puuid, dataVersion],
   );
 
   return (
     <AsyncContent state={matches} skeletonRows={6}>
-      {([rows, mapsByUrl, agentsById]) => {
-        const ranked = rows.filter((match) => match.queueId === COMPETITIVE_QUEUE);
+      {([saved, mapsByUrl, agentsById]) => {
+        const rows = inMode(saved, mode);
+        const modes = countModes(saved);
         return rows.length === 0 ? (
           <p className="empty-note">{emptyNote}</p>
         ) : (
           <div className="stack">
-            {ranked.length > 0 && <SummaryStrip matches={ranked} />}
-            <TabSections options={ranked.length > 0 ? HISTORY_TABS : HISTORY_TABS.slice(0, 1)}>
+            {modes.length > 1 && (
+              <ModePicker modes={[{ queueId: ALL_MODES, games: saved.length }, ...modes]} active={mode} onChange={changeMode} />
+            )}
+            <SummaryStrip matches={rows} />
+            <TabSections options={HISTORY_TABS}>
               {(tab) =>
                 tab === "breakdown" ? (
-                  <RankedOverview matches={ranked} mapsByUrl={mapsByUrl} agentsById={agentsById} />
+                  <ModeOverview matches={rows} mapsByUrl={mapsByUrl} agentsById={agentsById} />
                 ) : (
-                  <table className="match-table history-table">
+                  <>
+<table className="match-table history-table">
                     <thead>
                       <tr>
                         <th>Map</th>
@@ -234,7 +275,7 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.map((match) => (
+                      {rows.slice(0, shownRows).map((match) => (
                         <MatchLine
                           key={match.matchId}
                           match={match}
@@ -245,6 +286,12 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
                       ))}
                     </tbody>
                   </table>
+                  {rows.length > shownRows && (
+                    <button className="text-button" onClick={() => setShownRows(shownRows + ROWS_PER_PAGE)}>
+                      Show older games
+                    </button>
+                  )}
+                  </>
                 )
               }
             </TabSections>

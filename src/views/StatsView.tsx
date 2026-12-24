@@ -1,11 +1,14 @@
-import { AsyncContent, Card, Figures, Legend, TabSections } from "../components/ui";
-import { COMPETITIVE_QUEUE } from "../constants";
+import { useState } from "react";
+
+import { AsyncContent, Card, Figures, Legend, ModePicker, TabSections } from "../components/ui";
 import { formatDecimal, formatPercent } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
-import { fetchMapsByUrl, fetchWeaponsById } from "../riot/content";
-import type { GameMap, Weapon } from "../riot/content";
+import { ALL_SAVED_MATCHES } from "../constants";
+import { fetchAgentsById, fetchMapsByUrl, fetchWeaponsById } from "../riot/content";
+import type { Agent, GameMap, Weapon } from "../riot/content";
+import { countModes, hasStandardEconomy, inMode } from "../riot/modes";
 import type { ItemKills, MapSides, MatchRow, RoundStats, Tally } from "../riot/types";
-import { isRoundBased, perRound } from "./MatchesView";
+import { isRoundBased, ModeOverview, perRound, SummaryStrip } from "./MatchesView";
 
 const TREND_MATCHES = 30;
 const TREND_WINDOW = 5;
@@ -16,12 +19,15 @@ const AXIS_GUTTER = 40;
 const AXIS_LABEL_OFFSET = 4;
 const ROUNDS_PER_HUNDRED = 100;
 const WEAPON_ROWS = 8;
-const STAT_MATCH_LIMIT = 200;
 const STATS_TABS = [
   { id: "overview", label: "Overview" },
   { id: "economy", label: "Economy & clutches" },
   { id: "weapons", label: "Weapons & teammates" },
   { id: "maps", label: "Maps" },
+] as const;
+const ARCADE_TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "weapons", label: "Weapons & teammates" },
 ] as const;
 const RATE_LEGEND = [
   { swatch: "gain", label: "Above your usual round win rate" },
@@ -124,12 +130,17 @@ function Headline({ stats }: { stats: RoundStats }) {
   const clutchesWon = stats.clutches.reduce((total, tally) => total + tally.won, 0);
   const attack = tallyOf(stats.sides, "attack");
   const defense = tallyOf(stats.sides, "defense");
+  const hasSides = Boolean(attack?.rounds || defense?.rounds);
   const figures = [
     { label: "KAST", value: formatPercent(share(stats.kastRounds, stats.rounds)), hint: "rounds with a kill, assist, survival or trade" },
     { label: "deaths traded", value: formatPercent(share(stats.tradedDeaths, stats.deaths)), hint: "a teammate killed your killer within 5 s" },
     { label: "opening duels won", value: formatPercent(share(myKill, myKill + myDeath)), hint: `${myKill} won, ${myDeath} lost` },
-    { label: "attack rounds won", value: formatPercent(share(attack?.won ?? 0, attack?.rounds ?? 0)), hint: `${attack?.rounds ?? 0} rounds` },
-    { label: "defense rounds won", value: formatPercent(share(defense?.won ?? 0, defense?.rounds ?? 0)), hint: `${defense?.rounds ?? 0} rounds` },
+    ...(hasSides
+      ? [
+          { label: "attack rounds won", value: formatPercent(share(attack?.won ?? 0, attack?.rounds ?? 0)), hint: `${attack?.rounds ?? 0} rounds` },
+          { label: "defense rounds won", value: formatPercent(share(defense?.won ?? 0, defense?.rounds ?? 0)), hint: `${defense?.rounds ?? 0} rounds` },
+        ]
+      : []),
     { label: "clutches won", value: `${clutchesWon} / ${clutchAttempts}`, hint: "last alive with enemies standing" },
   ];
   return (
@@ -187,10 +198,24 @@ function rollingAverage(values: number[], window: number): number[] {
   });
 }
 
-function TrendChart({ matches }: { matches: MatchRow[] }) {
-  const games = matches.filter(isRoundBased).slice(0, TREND_MATCHES).reverse();
-  if (games.length < TREND_WINDOW) return <p className="empty-note">The form chart needs a few more ranked games.</p>;
-  const scores = games.map((game) => perRound(game.score, game));
+const resultLabel = (match: MatchRow) => {
+  const outcome = match.won ? "won" : "lost";
+  return isRoundBased(match) ? `${outcome} ${match.roundsWon}–${match.roundsLost}` : `${outcome}, ${match.kills} kills`;
+};
+
+interface TrendMetric {
+  label: string;
+  digits: number;
+  valueOf: (match: MatchRow) => number;
+}
+
+const SCORE_METRIC: TrendMetric = { label: "ACS", digits: 0, valueOf: (match) => perRound(match.score, match) };
+const DUEL_METRIC: TrendMetric = { label: "K / D", digits: 2, valueOf: (match) => match.kills / Math.max(match.deaths, 1) };
+
+function TrendChart({ matches, metric }: { matches: MatchRow[]; metric: TrendMetric }) {
+  const games = matches.slice(0, TREND_MATCHES).reverse();
+  if (games.length < TREND_WINDOW) return <p className="empty-note">The form chart needs a few more games in this mode.</p>;
+  const scores = games.map(metric.valueOf);
   const average = rollingAverage(scores, TREND_WINDOW);
   const low = Math.min(...scores);
   const high = Math.max(...scores);
@@ -201,10 +226,10 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
   const overall = scores.reduce((total, value) => total + value, 0) / scores.length;
   return (
     <figure className="trend">
-      <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label="ACS per ranked game">
+      <svg viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`} role="img" aria-label={`${metric.label} per game`}>
         {[high, overall, low].map((value) => (
           <text key={value} className="trend-axis" x={0} y={y(value) + AXIS_LABEL_OFFSET}>
-            {formatDecimal(value, 0)}
+            {formatDecimal(value, metric.digits)}
           </text>
         ))}
         <line className="trend-mean" x1={AXIS_GUTTER} x2={CHART_WIDTH - CHART_PADDING} y1={y(overall)} y2={y(overall)} />
@@ -216,7 +241,7 @@ function TrendChart({ matches }: { matches: MatchRow[] }) {
             cx={x(index)}
             cy={y(scores[index])}
             r={4}
-            data-tip={`${formatDecimal(scores[index], 0)} ACS · ${game.won ? "won" : "lost"} ${game.roundsWon}–${game.roundsLost}`}
+            data-tip={`${formatDecimal(scores[index], metric.digits)} ${metric.label} · ${resultLabel(game)}`}
           />
         ))}
       </svg>
@@ -284,21 +309,21 @@ function MapsTable({ maps, matches, mapsByUrl, baseline }: MapsTableProps) {
   );
 }
 
-function TeammatesCard({ puuid }: { puuid: string }) {
+function TeammatesCard({ puuid, mode }: { puuid: string; mode: string }) {
   const client = useRiotClient();
   const navigator = useNavigator();
   const { dataVersion } = useSync();
   const state = useAsync(async () => {
-    const teammates = await client.getTeammates(puuid);
+    const teammates = await client.getTeammates(puuid, mode);
     const names = teammates.length > 0 ? await client.getNames(teammates.map((mate) => mate.puuid)) : new Map();
     return { teammates, names };
-  }, [client, puuid, dataVersion]);
+  }, [client, puuid, mode, dataVersion]);
   return (
     <Card title="Played with">
       <AsyncContent state={state}>
         {({ teammates, names }) =>
           teammates.length === 0 ? (
-            <p className="empty-note">Nobody shared a team with you in three or more saved games.</p>
+            <p className="empty-note">Nobody shared a team with you in three or more saved games of this mode.</p>
           ) : (
             <div className="rate-table">
               {teammates.map((mate) => {
@@ -329,44 +354,74 @@ function TeammatesCard({ puuid }: { puuid: string }) {
   );
 }
 
-export function RoundStatsPanel({ puuid }: { puuid: string }) {
+interface ModeStatsProps {
+  puuid: string;
+  mode: string;
+  matches: MatchRow[];
+  mapsByUrl: Map<string, GameMap>;
+  agentsById: Map<string, Agent>;
+}
+
+function ModeStats({ puuid, mode, matches, mapsByUrl, agentsById }: ModeStatsProps) {
   const client = useRiotClient();
   const { dataVersion } = useSync();
   const state = useAsync(
-    () =>
-      Promise.all([
-        client.getRoundStats(puuid),
-        fetchWeaponsById(),
-        client.getMatches(STAT_MATCH_LIMIT, puuid),
-        fetchMapsByUrl(),
-      ]),
-    [client, puuid, dataVersion],
+    () => Promise.all([client.getRoundStats(puuid, mode), fetchWeaponsById()]),
+    [client, puuid, mode, dataVersion],
   );
 
   return (
     <AsyncContent state={state} skeletonRows={6}>
-      {([stats, weaponsById, matches, mapsByUrl]) => {
-        if (stats.rounds === 0) return <p className="empty-note">No ranked rounds saved yet, so nothing to break down.</p>;
+      {([stats, weaponsById]) => {
+        const weaponsTab = (
+          <div className="columns">
+            <Card title="Kills by weapon">
+              <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
+            </Card>
+            <TeammatesCard puuid={puuid} mode={mode} />
+          </div>
+        );
+        if (!matches.every(isRoundBased))
+          return (
+            <div className="stack">
+              <SummaryStrip matches={matches} />
+              <TabSections options={ARCADE_TABS}>
+                {(tab) =>
+                  tab === "weapons" ? (
+                    weaponsTab
+                  ) : (
+                    <>
+                      <Card title="Form">
+                        <TrendChart matches={matches} metric={DUEL_METRIC} />
+                      </Card>
+                      <ModeOverview matches={matches} mapsByUrl={mapsByUrl} agentsById={agentsById} />
+                    </>
+                  )
+                }
+              </TabSections>
+            </div>
+          );
         const baseline = share(
           stats.sides.reduce((total, tally) => total + tally.won, 0),
           stats.sides.reduce((total, tally) => total + tally.rounds, 0),
         );
-        const ranked = matches.filter((match) => match.queueId === COMPETITIVE_QUEUE);
         return (
           <div className="stack">
             <Headline stats={stats} />
             <p className="muted stats-scope">
-              {stats.rounds} rounds from {stats.matches} ranked matches · usual round win rate {formatPercent(baseline)}
+              {stats.rounds} rounds from {stats.matches} matches · usual round win rate {formatPercent(baseline)}
             </p>
             <TabSections options={STATS_TABS}>
               {(tab) => {
                 if (tab === "economy")
                   return (
-                    <div className="columns">
-                      <Card title="Economy">
-                        <RateTable rows={toRows(stats.economy, TALLY_LABELS, TALLY_HINTS)} baseline={baseline} />
-                        <Legend items={RATE_LEGEND} />
-                      </Card>
+                    <div className={hasStandardEconomy(mode) ? "columns" : "stack"}>
+                      {hasStandardEconomy(mode) && (
+                        <Card title="Economy">
+                          <RateTable rows={toRows(stats.economy, TALLY_LABELS, TALLY_HINTS)} baseline={baseline} />
+                          <Legend items={RATE_LEGEND} />
+                        </Card>
+                      )}
                       <div className="column">
                         <Card title="Clutches">
                           <RateTable
@@ -381,25 +436,17 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
                       </div>
                     </div>
                   );
-                if (tab === "weapons")
-                  return (
-                    <div className="columns">
-                      <Card title="Kills by weapon">
-                        <WeaponList weapons={stats.weapons} weaponsById={weaponsById} />
-                      </Card>
-                      <TeammatesCard puuid={puuid} />
-                    </div>
-                  );
+                if (tab === "weapons") return weaponsTab;
                 if (tab === "maps")
                   return (
                     <Card title="Maps">
-                      <MapsTable maps={stats.maps} matches={ranked} mapsByUrl={mapsByUrl} baseline={baseline} />
+                      <MapsTable maps={stats.maps} matches={matches} mapsByUrl={mapsByUrl} baseline={baseline} />
                     </Card>
                   );
                 return (
                   <>
                     <Card title="Form">
-                      <TrendChart matches={ranked} />
+                      <TrendChart matches={matches} metric={SCORE_METRIC} />
                     </Card>
                     <div className="columns">
                       <Card title="Sides">
@@ -414,6 +461,39 @@ export function RoundStatsPanel({ puuid }: { puuid: string }) {
                 );
               }}
             </TabSections>
+          </div>
+        );
+      }}
+    </AsyncContent>
+  );
+}
+
+export function RoundStatsPanel({ puuid }: { puuid: string }) {
+  const client = useRiotClient();
+  const { dataVersion } = useSync();
+  const [pickedMode, setPickedMode] = useState<string | null>(null);
+  const state = useAsync(
+    () => Promise.all([client.getMatches(ALL_SAVED_MATCHES, puuid), fetchMapsByUrl(), fetchAgentsById()]),
+    [client, puuid, dataVersion],
+  );
+
+  return (
+    <AsyncContent state={state} skeletonRows={6}>
+      {([matches, mapsByUrl, agentsById]) => {
+        const modes = countModes(matches);
+        if (modes.length === 0) return <p className="empty-note">No matches saved yet, so nothing to break down.</p>;
+        const mode = pickedMode ?? modes[0].queueId;
+        return (
+          <div className="stack">
+            {modes.length > 1 && <ModePicker modes={modes} active={mode} onChange={setPickedMode} />}
+            <ModeStats
+              key={mode}
+              puuid={puuid}
+              mode={mode}
+              matches={inMode(matches, mode)}
+              mapsByUrl={mapsByUrl}
+              agentsById={agentsById}
+            />
           </div>
         );
       }}

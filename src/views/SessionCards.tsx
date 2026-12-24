@@ -3,7 +3,7 @@ import { formatDecimal, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchCompetitiveTiers } from "../riot/content";
 import type { MatchRow, RankPoint } from "../riot/types";
-import { NOT_APPLICABLE } from "./MatchesView";
+import { isRoundBased, NOT_APPLICABLE } from "./MatchesView";
 
 const SESSION_GAP_MS = 100 * 60 * 1000;
 const SESSION_LOOKBACK = 40;
@@ -43,7 +43,8 @@ export function SessionCard() {
           if (session.length === 0) return <p className="empty-note">No saved matches yet.</p>;
           const wins = session.filter((match) => match.won).length;
           const knownRr = session.filter((match) => match.rrEarned !== null);
-          const rounds = total(session, (match) => match.roundsPlayed);
+          const roundGames = session.filter(isRoundBased);
+          const rounds = total(roundGames, (match) => match.roundsPlayed);
           const figures = [
             { label: "games", value: String(session.length) },
             { label: "won–lost", value: `${wins}–${session.length - wins}` },
@@ -51,7 +52,7 @@ export function SessionCard() {
               label: knownRr.length < session.length ? `RR, ${knownRr.length} rated` : "RR",
               value: knownRr.length > 0 ? formatSigned(total(knownRr, (match) => match.rrEarned ?? 0)) : NOT_APPLICABLE,
             },
-            { label: "acs", value: rounds > 0 ? formatDecimal(total(session, (match) => match.score) / rounds, 0) : NOT_APPLICABLE },
+            { label: "acs", value: rounds > 0 ? formatDecimal(total(roundGames, (match) => match.score) / rounds, 0) : NOT_APPLICABLE },
             {
               label: "k / d",
               value: formatDecimal(total(session, (match) => match.kills) / Math.max(total(session, (match) => match.deaths), 1), 2),

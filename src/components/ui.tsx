@@ -12,8 +12,11 @@ import {
   fetchQueueNames,
 } from "../riot/content";
 import type { LevelBorder } from "../riot/content";
+import { ALL_MODES } from "../riot/modes";
+import type { ModeCount } from "../riot/modes";
 
 const ICON_PATHS = {
+  switch: "M8 10l4-4 4 4M8 14l4 4 4-4",
   refresh: "M19 12a7 7 0 1 1-2.05-4.95M19 5v4h-4",
   play: "M8 5.5v13l11-6.5z",
   stop: "M7 7h10v10H7z",
@@ -194,6 +197,30 @@ export function Tabs<T extends string>({ options, active, onChange }: TabsProps<
           onClick={() => onChange(option.id)}
         >
           {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+interface ModePickerProps {
+  modes: ModeCount[];
+  active: string;
+  onChange: (mode: string) => void;
+}
+
+export function ModePicker({ modes, active, onChange }: ModePickerProps) {
+  return (
+    <div className="mode-picker" role="group" aria-label="Game mode">
+      {modes.map((mode) => (
+        <button
+          key={mode.queueId}
+          className={mode.queueId === active ? "mode active" : "mode"}
+          aria-pressed={mode.queueId === active}
+          onClick={() => onChange(mode.queueId)}
+        >
+          {mode.queueId === ALL_MODES ? "All modes" : <QueueName queueId={mode.queueId} />}
+          <small>{mode.games}</small>
         </button>
       ))}
     </div>

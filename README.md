@@ -2,7 +2,7 @@
 
 Desktop VALORANT tracker. Grab it at [valdesk.app](https://valdesk.app) or straight from [Releases](../../releases).
 
-Sign in with your Riot account and you get the live match (ranks of both teams in agent select and in game), your profile with rank history and an RR chart, every match stored locally with round by round stats (sides, first duels, economy, clutches, trades, KAST), the store with your wishlist and past rotations, and a loadout editor with presets. Look up anyone by Name#TAG too. The app updates itself.
+Sign in with your Riot account and you get the live match (ranks of both teams in agent select and in game), your profile with rank history and an RR chart, every match stored locally with round by round stats (sides, first duels, economy, clutches, trades, KAST), the store with your wishlist and past rotations, and a loadout editor with presets. Pin a preset to an agent and it goes on when you lock them in. Stats are split by mode, so deathmatch never muddies your ranked numbers. Got a second account? Add it and switch from the sidebar. Look up anyone by Name#TAG too. The app updates itself.
 
 Like it? [Buy me a coffee on Ko-fi](https://ko-fi.com/tantaneity).
 
