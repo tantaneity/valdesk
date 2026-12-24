@@ -1777,6 +1777,32 @@ nav {
   margin-left: 14px;
 }
 
+.history-row {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.history-row > .muted {
+  font-size: 13px;
+}
+
+.history-guns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  gap: 12px;
+}
+
+.history-guns img {
+  width: 100%;
+  height: 34px;
+  object-fit: contain;
+}
+
 .agent-picker {
   grid-column: 1 / -1;
   animation: rise 0.25s var(--ease-out) both;

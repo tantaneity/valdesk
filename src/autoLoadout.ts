@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 import { presetForAgent, readPresets, withPreset } from "./riot/loadout";
+import { rememberLoadout } from "./riot/loadoutHistory";
 import type { RiotClient } from "./riot/types";
 
 const IDLE_POLL_MS = 5000;
@@ -34,8 +35,11 @@ export function useAutoLoadout(client: RiotClient | null): EquippedPreset | null
       const key = `${match.matchId}:${me.agentId}`;
       const preset = presetForAgent(readPresets(client.puuid), me.agentId);
       if (!preset || key === lastKey) return AGENT_SELECT_POLL_MS;
-      await client.saveLoadout(withPreset(await client.getLoadout(), preset.loadout));
+      const previous = await client.getLoadout();
+      rememberLoadout(client.puuid, previous, false);
+      const saved = await client.saveLoadout(withPreset(previous, preset.loadout));
       lastKey = key;
+      rememberLoadout(client.puuid, saved, false);
       if (isCurrent) setEquipped({ key, presetName: preset.name });
       return AGENT_SELECT_POLL_MS;
     };

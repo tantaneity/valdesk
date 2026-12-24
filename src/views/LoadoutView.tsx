@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { useEquippedPreset } from "../autoLoadout";
 import { AsyncContent, Card, PlayerCardArt, resetTilt, tierStyle, tiltTowardPointer } from "../components/ui";
-import { formatRelative } from "../format";
+import { formatMatchDate, formatRelative } from "../format";
 import { useAsync, useRiotClient } from "../hooks";
 import { ITEM_TYPE, SPRAY_SLOTS } from "../constants";
 import { fetchAgents, fetchBuddies, fetchContentTiers, fetchPlayerCards, fetchPlayerTitles, fetchSprays, fetchWeapons } from "../riot/content";
@@ -25,6 +25,8 @@ import {
   writePresets,
 } from "../riot/loadout";
 import type { LoadoutPreset } from "../riot/loadout";
+import { rememberLoadout } from "../riot/loadoutHistory";
+import type { EquippedLoadout } from "../riot/loadoutHistory";
 import type { GunLoadout, Inventory, Loadout } from "../riot/types";
 
 const CATEGORY_ORDER = ["Sidearm", "SMG", "Shotgun", "Rifle", "Sniper", "Heavy", "Melee"];
@@ -40,6 +42,8 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CATEGORY_PREFIX = "EEquippableCategory::";
 const ESCAPE_KEY = "Escape";
 const SHOWN_PRESET_AGENTS = 3;
+const HISTORY_ROWS = 5;
+const HISTORY_WEAPONS = ["Vandal", "Phantom", "Operator", "Sheriff", "Melee"];
 
 type Drawer = { kind: "gun"; weaponId: string } | { kind: "card" } | { kind: "title" } | { kind: "spray"; slot: number };
 
@@ -432,14 +436,55 @@ function PresetsCard({ puuid, agents, loadout, onApply, onRandomize }: PresetsCa
   );
 }
 
+interface HistoryCardProps {
+  history: EquippedLoadout[];
+  loadout: Loadout;
+  weapons: Map<string, Weapon>;
+  onApply: (loadout: Loadout) => void;
+}
+
+function HistoryCard({ history, loadout, weapons, onApply }: HistoryCardProps) {
+  const [shownRows, setShownRows] = useState(HISTORY_ROWS);
+  const earlier = history.slice(1);
+  const shownWeapons = HISTORY_WEAPONS.flatMap((name) => [...weapons.values()].filter((weapon) => weapon.displayName === name));
+
+  return (
+    <Card title="Worn before">
+      {earlier.length === 0 && <p className="empty-note">Switch loadouts and the old one waits here.</p>}
+      {earlier.slice(0, shownRows).map((entry) => (
+        <div key={entry.id} className="history-row">
+          <span className="muted">{formatMatchDate(entry.equippedAt)}</span>
+          <div className="history-guns">
+            {shownWeapons.map((weapon) => {
+              const gun = entry.loadout.guns.find((candidate) => candidate.weaponId === weapon.uuid);
+              if (!gun) return null;
+              const skinName = skinOf(weapon, gun)?.displayName ?? weapon.displayName;
+              return <img key={weapon.uuid} src={gunImage(weapon, gun)} alt={skinName} data-tip={skinName} />;
+            })}
+          </div>
+          <button className="button" onClick={() => onApply(withPreset(loadout, entry.loadout))}>
+            Equip
+          </button>
+        </div>
+      ))}
+      {earlier.length > shownRows && (
+        <button className="text-button" onClick={() => setShownRows(earlier.length)}>
+          Show all {earlier.length}
+        </button>
+      )}
+    </Card>
+  );
+}
+
 function useLoadoutSaver(initial: Loadout) {
   const client = useRiotClient();
   const [loadout, setLoadout] = useState(initial);
+  const [history, setHistory] = useState(() => rememberLoadout(client.puuid, initial, false));
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const latestRequest = useRef(0);
 
-  const save = async (next: Loadout) => {
+  const save = async (next: Loadout, isEdit = false) => {
     const previous = loadout;
     const requestId = ++latestRequest.current;
     setLoadout(next);
@@ -447,7 +492,9 @@ function useLoadoutSaver(initial: Loadout) {
     setError(null);
     try {
       const saved = await client.saveLoadout(next);
-      if (requestId === latestRequest.current) setLoadout(saved);
+      if (requestId !== latestRequest.current) return;
+      setLoadout(saved);
+      setHistory(rememberLoadout(client.puuid, saved, isEdit));
     } catch (reason) {
       if (requestId !== latestRequest.current) return;
       setLoadout(previous);
@@ -457,12 +504,12 @@ function useLoadoutSaver(initial: Loadout) {
     }
   };
 
-  return { loadout, isSaving, error, save };
+  return { loadout, history, isSaving, error, save };
 }
 
 function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalog }) {
   const client = useRiotClient();
-  const { loadout: savedLoadout, isSaving, error, save } = useLoadoutSaver(initial);
+  const { loadout: savedLoadout, history, isSaving, error, save } = useLoadoutSaver(initial);
   const [draft, setDraft] = useState<Loadout | null>(null);
   const [undoTarget, setUndoTarget] = useState<Loadout | null>(null);
   const loadout = draft ?? savedLoadout;
@@ -480,7 +527,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
       return;
     }
     setUndoTarget(null);
-    save(next);
+    save(next, true);
   };
   const replaceAll = (next: Loadout) => {
     setDraft(null);
@@ -534,36 +581,39 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
         </div>
       )}
       <div className="columns columns-wide-left">
-        <Card
-          title="Identity"
-          action={
-            <span className="muted">
-              {status}
-              {undoTarget && !draft && (
-                <button className="text-button undo-button" disabled={isSaving} onClick={undo}>
-                  Undo
-                </button>
-              )}
-            </span>
-          }
-        >
-          <div className="identity-loadout">
-            <button className="identity-card" onClick={() => setDrawer({ kind: "card" })} data-tip="Change card">
-              <PlayerCardArt cardId={loadout.cardId} variant="wideArt" />
-            </button>
-            <div>
-              <p className="statement">{titleName(titlesById.get(loadout.titleId))}</p>
-              <div className="card-actions">
-                <button className="button" onClick={() => setDrawer({ kind: "card" })}>
-                  Change card
-                </button>
-                <button className="button" onClick={() => setDrawer({ kind: "title" })}>
-                  Change title
-                </button>
+        <div className="column">
+          <Card
+            title="Identity"
+            action={
+              <span className="muted">
+                {status}
+                {undoTarget && !draft && (
+                  <button className="text-button undo-button" disabled={isSaving} onClick={undo}>
+                    Undo
+                  </button>
+                )}
+              </span>
+            }
+          >
+            <div className="identity-loadout">
+              <button className="identity-card" onClick={() => setDrawer({ kind: "card" })} data-tip="Change card">
+                <PlayerCardArt cardId={loadout.cardId} variant="wideArt" />
+              </button>
+              <div>
+                <p className="statement">{titleName(titlesById.get(loadout.titleId))}</p>
+                <div className="card-actions">
+                  <button className="button" onClick={() => setDrawer({ kind: "card" })}>
+                    Change card
+                  </button>
+                  <button className="button" onClick={() => setDrawer({ kind: "title" })}>
+                    Change title
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </Card>
+          </Card>
+          <HistoryCard history={history} loadout={savedLoadout} weapons={catalog.weapons} onApply={replaceAll} />
+        </div>
         <PresetsCard
           puuid={client.puuid}
           agents={catalog.agents}
