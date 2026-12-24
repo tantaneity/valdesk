@@ -339,18 +339,26 @@ impl Database {
             .map_err(sql_error)
     }
 
-    pub fn queue_details_json(&self, puuid: &str, queue_id: &str, limit: i64) -> Result<Vec<String>, String> {
+    pub fn read_match_details<T>(
+        &self,
+        puuid: &str,
+        queue_id: Option<&str>,
+        read: impl Fn(&str) -> Result<T, String>,
+    ) -> Result<Vec<T>, String> {
         let mut statement = self
             .connection
             .prepare(
                 "SELECT m.details_json FROM matches m JOIN match_players p ON p.match_id = m.match_id
-                 WHERE p.puuid = ?1 AND m.queue_id = ?2 ORDER BY m.started_at DESC LIMIT ?3",
+                 WHERE p.puuid = ?1 AND (?2 IS NULL OR m.queue_id = ?2) ORDER BY m.started_at DESC",
             )
             .map_err(sql_error)?;
-        let rows = statement
-            .query_map(params![puuid, queue_id, limit], |row| row.get(0))
-            .map_err(sql_error)?;
-        rows.collect::<Result<Vec<String>, _>>().map_err(sql_error)
+        let mut rows = statement.query(params![puuid, queue_id]).map_err(sql_error)?;
+        let mut results = Vec::new();
+        while let Some(row) = rows.next().map_err(sql_error)? {
+            let document: String = row.get(0).map_err(sql_error)?;
+            results.push(read(&document)?);
+        }
+        Ok(results)
     }
 
     pub fn teammates(&self, puuid: &str, queue_id: &str, min_games: i64) -> Result<Vec<Teammate>, String> {
@@ -510,9 +518,10 @@ mod tests {
         insert_line(&database, "ranked", "mate", "Blue");
         insert_line(&database, "casual", "mate", "Blue");
         database.connection.execute("UPDATE matches SET queue_id = 'hurm' WHERE match_id = 'casual'", []).unwrap();
-        assert_eq!(database.queue_details_json(PLAYER, "hurm", 10).unwrap().len(), 1);
+        assert_eq!(database.read_match_details(PLAYER, Some("hurm"), |_| Ok(())).unwrap().len(), 1);
         assert_eq!(database.teammates(PLAYER, "hurm", 1).unwrap()[0].games, 1);
-        assert!(database.queue_details_json(PLAYER, "unrated", 10).unwrap().is_empty());
+        assert!(database.read_match_details(PLAYER, Some("unrated"), |_| Ok(())).unwrap().is_empty());
+        assert_eq!(database.read_match_details(PLAYER, None, |_| Ok(())).unwrap().len(), 2);
     }
 
     #[test]

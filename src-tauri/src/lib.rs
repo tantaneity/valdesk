@@ -32,7 +32,6 @@ const POISONED_PROFILE: &str = "login profile lock poisoned";
 const ACCOUNT_NOT_AVAILABLE: &str = "sign in to this account or open it in Riot Client";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
 const MAX_PLAYER_MATCH_COUNT: usize = 100;
-const ROUND_STATS_MATCHES: i64 = 100;
 const TEAMMATE_MIN_GAMES: i64 = 3;
 
 impl AppState {
@@ -259,18 +258,14 @@ async fn get_round_stats(
     state: State<'_, AppState>,
     database: State<'_, Mutex<Database>>,
     puuid: Option<String>,
-    queue_id: String,
+    queue_id: Option<String>,
 ) -> Result<RoundStats, String> {
     let session = state.current()?;
     let player = puuid.as_deref().unwrap_or(session.puuid());
-    let documents = database
+    let facts = database
         .lock()
         .map_err(|_| POISONED_DATABASE)?
-        .queue_details_json(player, &queue_id, ROUND_STATS_MATCHES)?;
-    let facts = documents
-        .iter()
-        .map(|document| round_stats::match_facts(document, player))
-        .collect::<Result<Vec<_>, _>>()?;
+        .read_match_details(player, queue_id.as_deref(), |document| round_stats::match_facts(document, player))?;
     Ok(round_stats::aggregate(&facts))
 }
 

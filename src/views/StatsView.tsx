@@ -7,6 +7,7 @@ import { ALL_SAVED_MATCHES } from "../constants";
 import { fetchAgentsById, fetchMapsByUrl, fetchWeaponsById } from "../riot/content";
 import type { Agent, GameMap, Weapon } from "../riot/content";
 import { countModes, hasStandardEconomy, inMode } from "../riot/modes";
+import { clutchFigure, duelFigures, share, tallyOf } from "../riot/roundFigures";
 import type { ItemKills, MapSides, MatchRow, RoundStats, Tally } from "../riot/types";
 import { isRoundBased, ModeOverview, perRound, SummaryStrip } from "./MatchesView";
 
@@ -68,8 +69,6 @@ const DAMAGE_TYPE_LABELS: Record<string, string> = {
   melee: "Melee",
 };
 
-const share = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
-const tallyOf = (tallies: Tally[], key: string) => tallies.find((tally) => tally.key === key);
 
 interface RateRow {
   key: string;
@@ -124,28 +123,14 @@ function toRows(tallies: Tally[], labels: Record<string, string>, hints: Record<
 }
 
 function Headline({ stats }: { stats: RoundStats }) {
-  const myKill = tallyOf(stats.openings, "myKill")?.rounds ?? 0;
-  const myDeath = tallyOf(stats.openings, "myDeath")?.rounds ?? 0;
-  const clutchAttempts = stats.clutches.reduce((total, tally) => total + tally.rounds, 0);
-  const clutchesWon = stats.clutches.reduce((total, tally) => total + tally.won, 0);
   const attack = tallyOf(stats.sides, "attack");
   const defense = tallyOf(stats.sides, "defense");
   const hasSides = Boolean(attack?.rounds || defense?.rounds);
-  const figures = [
-    { label: "KAST", value: formatPercent(share(stats.kastRounds, stats.rounds)), hint: "rounds with a kill, assist, survival or trade" },
-    { label: "deaths traded", value: formatPercent(share(stats.tradedDeaths, stats.deaths)), hint: "a teammate killed your killer within 5 s" },
-    { label: "opening duels won", value: formatPercent(share(myKill, myKill + myDeath)), hint: `${myKill} won, ${myDeath} lost` },
-    ...(hasSides
-      ? [
-          { label: "attack rounds won", value: formatPercent(share(attack?.won ?? 0, attack?.rounds ?? 0)), hint: `${attack?.rounds ?? 0} rounds` },
-          { label: "defense rounds won", value: formatPercent(share(defense?.won ?? 0, defense?.rounds ?? 0)), hint: `${defense?.rounds ?? 0} rounds` },
-        ]
-      : []),
-    { label: "clutches won", value: `${clutchesWon} / ${clutchAttempts}`, hint: "last alive with enemies standing" },
+  const sideFigures = [
+    { label: "attack rounds won", value: formatPercent(share(attack?.won ?? 0, attack?.rounds ?? 0)), hint: `${attack?.rounds ?? 0} rounds` },
+    { label: "defense rounds won", value: formatPercent(share(defense?.won ?? 0, defense?.rounds ?? 0)), hint: `${defense?.rounds ?? 0} rounds` },
   ];
-  return (
-    <Figures figures={figures} />
-  );
+  return <Figures figures={[...duelFigures(stats), ...(hasSides ? sideFigures : []), clutchFigure(stats)]} />;
 }
 
 function MultikillGrid({ stats }: { stats: RoundStats }) {

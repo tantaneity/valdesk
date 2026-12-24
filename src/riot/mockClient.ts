@@ -73,6 +73,7 @@ const DEMO_TEAMMATE_GAMES = [
 const DEMO_ROUND_STRIDE = 7;
 const DEMO_TOP_KAST = 0.82;
 const DEMO_KAST_STEP = 0.03;
+const DEMO_KAST_LEVELS = 6;
 const DEMO_ROUND_RESULTS = ["Elimination", "Defuse", "Elimination", "Detonate", "Elimination", ""];
 const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "eco", "full"];
 const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
@@ -92,7 +93,7 @@ const DEMO_MAP_SAMPLE = 40;
 const DEMO_SIDE_ROUNDS = 60;
 const DEMO_SIDE_SWING = 6;
 
-const DEMO_ROUND_STATS: Omit<RoundStats, "maps"> = {
+const DEMO_ROUND_STATS: Omit<RoundStats, "maps" | "matchKast"> = {
   matches: 24,
   rounds: 498,
   kastRounds: 361,
@@ -563,7 +564,8 @@ export class MockRiotClient implements RiotClient {
   }
 
   async getRoundStats(): Promise<RoundStats> {
-    const mapIds = [...new Set((await this.getMatches(DEMO_MAP_SAMPLE)).map((match) => match.mapId))];
+    const matches = await this.getMatches(DEMO_MAP_SAMPLE);
+    const mapIds = [...new Set(matches.map((match) => match.mapId))];
     const maps = mapIds.map((mapId, index) => ({
       mapId,
       sides: [
@@ -571,7 +573,12 @@ export class MockRiotClient implements RiotClient {
         { key: "defense", rounds: DEMO_SIDE_ROUNDS, won: DEMO_SIDE_ROUNDS / 2 + DEMO_SIDE_SWING - index * 3 },
       ],
     }));
-    return { ...DEMO_ROUND_STATS, maps };
+    const matchKast = matches.map((match, index) => ({
+      matchId: match.matchId,
+      rounds: match.roundsPlayed,
+      kastRounds: Math.round(match.roundsPlayed * (DEMO_TOP_KAST - (index % DEMO_KAST_LEVELS) * DEMO_KAST_STEP)),
+    }));
+    return { ...DEMO_ROUND_STATS, maps, matchKast };
   }
 
   async getMatchRounds(matchId: string): Promise<MatchRounds> {

@@ -3104,6 +3104,18 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
   padding: 12px 14px;
 }
 
+.dense-figures .summary-strip {
+  margin-bottom: 0;
+}
+
+.dense-figures .summary-strip > div {
+  padding: 13px 16px;
+}
+
+.dense-figures .summary-strip strong {
+  font-size: 24px;
+}
+
 .stats-scope {
   font-size: 13px;
 }
@@ -3682,6 +3694,10 @@ img {
 
   .summary-strip {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .dense-figures .summary-strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .hero-content {

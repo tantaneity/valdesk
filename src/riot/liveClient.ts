@@ -451,7 +451,7 @@ class LiveRiotClient implements RiotClient {
     return invoke<Insights>("get_insights");
   }
 
-  getRoundStats(puuid: string, queueId: string): Promise<RoundStats> {
+  getRoundStats(puuid: string, queueId: string | null): Promise<RoundStats> {
     return invoke<RoundStats>("get_round_stats", { puuid, queueId });
   }
 

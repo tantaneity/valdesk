@@ -206,7 +206,7 @@ export interface RiotClient {
   getNames(puuids: string[]): Promise<Map<string, PlayerName>>;
   syncPlayer(puuid: string, matchCount: number): Promise<SyncReport>;
   getInsights(): Promise<Insights>;
-  getRoundStats(puuid: string, queueId: string): Promise<RoundStats>;
+  getRoundStats(puuid: string, queueId: string | null): Promise<RoundStats>;
   getMatchRounds(matchId: string, puuid: string): Promise<MatchRounds>;
   getTeammates(puuid: string, queueId: string): Promise<Teammate[]>;
   getRoundScore(): Promise<RoundScore | null>;
@@ -308,6 +308,13 @@ export interface RoundStats {
   multikills: Tally[];
   weapons: ItemKills[];
   maps: MapSides[];
+  matchKast: MatchKast[];
+}
+
+export interface MatchKast {
+  matchId: string;
+  rounds: number;
+  kastRounds: number;
 }
 
 export interface MapSides {

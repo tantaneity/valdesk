@@ -15,6 +15,8 @@ const CLUTCH_SIZES: [i64; 5] = [1, 2, 3, 4, 5];
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 struct MatchInfoRef {
+    #[serde(default)]
+    match_id: String,
     map_id: String,
 }
 
@@ -151,6 +153,7 @@ pub struct ItemKills {
 }
 
 pub struct MatchFacts {
+    pub match_id: String,
     pub map_id: String,
     pub rounds: Vec<RoundFacts>,
 }
@@ -160,6 +163,14 @@ pub struct MatchFacts {
 pub struct MapSides {
     pub map_id: String,
     pub sides: Vec<Tally>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchKast {
+    pub match_id: String,
+    pub rounds: i64,
+    pub kast_rounds: i64,
 }
 
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -177,6 +188,7 @@ pub struct RoundStats {
     pub multikills: Vec<Tally>,
     pub weapons: Vec<ItemKills>,
     pub maps: Vec<MapSides>,
+    pub match_kast: Vec<MatchKast>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -350,14 +362,22 @@ fn facts_for_player(details: &RoundDetails, puuid: &str) -> Vec<RoundFacts> {
 
 pub fn match_facts(details_json: &str, puuid: &str) -> Result<MatchFacts, String> {
     let details = parse(details_json)?;
-    Ok(MatchFacts { rounds: facts_for_player(&details, puuid), map_id: details.match_info.map_id })
+    Ok(MatchFacts {
+        rounds: facts_for_player(&details, puuid),
+        match_id: details.match_info.match_id,
+        map_id: details.match_info.map_id,
+    })
+}
+
+fn kast_rounds<'a>(rounds: impl IntoIterator<Item = &'a RoundFacts>) -> i64 {
+    rounds.into_iter().filter(|round| round.kast).count() as i64
 }
 
 fn kast_share(rounds: &[RoundFacts]) -> f64 {
     if rounds.is_empty() {
         return 0.0;
     }
-    rounds.iter().filter(|round| round.kast).count() as f64 / rounds.len() as f64
+    kast_rounds(rounds) as f64 / rounds.len() as f64
 }
 
 fn duels_for(details: &RoundDetails, puuid: &str) -> Vec<Duel> {
@@ -449,7 +469,7 @@ pub fn aggregate(matches: &[MatchFacts]) -> RoundStats {
     RoundStats {
         matches: matches.iter().filter(|facts| !facts.rounds.is_empty()).count() as i64,
         rounds: rounds.len() as i64,
-        kast_rounds: rounds.iter().filter(|round| round.kast).count() as i64,
+        kast_rounds: kast_rounds(rounds.iter().copied()),
         deaths: rounds.iter().filter(|round| round.died).count() as i64,
         traded_deaths: rounds.iter().filter(|round| round.traded).count() as i64,
         sides,
@@ -459,6 +479,14 @@ pub fn aggregate(matches: &[MatchFacts]) -> RoundStats {
         multikills,
         weapons,
         maps: map_sides(matches),
+        match_kast: matches
+            .iter()
+            .map(|facts| MatchKast {
+                match_id: facts.match_id.clone(),
+                rounds: facts.rounds.len() as i64,
+                kast_rounds: kast_rounds(&facts.rounds),
+            })
+            .collect(),
     }
 }
 
@@ -492,7 +520,7 @@ mod tests {
                 .join(",");
         format!(
             r#"{{
-            "matchInfo": {{"mapId": "/Game/Maps/Ascent/Ascent"}},
+            "matchInfo": {{"matchId": "game", "mapId": "/Game/Maps/Ascent/Ascent"}},
             "players": [
                 {{"subject": "me", "teamId": "Blue"}}, {{"subject": "mate", "teamId": "Blue"}},
                 {{"subject": "foe1", "teamId": "Red"}}, {{"subject": "foe2", "teamId": "Red"}}, {{"subject": "foe3", "teamId": "Red"}}
@@ -548,6 +576,12 @@ mod tests {
         let triple = stats.multikills.iter().find(|tally| tally.key == "3").unwrap();
         assert_eq!((triple.rounds, triple.won), (1, 1));
         assert_eq!((stats.rounds, stats.kast_rounds, stats.deaths, stats.traded_deaths), (2, 2, 1, 1));
+    }
+
+    #[test]
+    fn should_keep_kast_per_match_when_aggregating() {
+        let stats = aggregate(&[match_facts(&sample(), "mate").unwrap()]);
+        assert_eq!(stats.match_kast, vec![MatchKast { match_id: "game".to_string(), rounds: 2, kast_rounds: 1 }]);
     }
 
     #[test]

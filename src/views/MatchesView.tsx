@@ -7,7 +7,8 @@ import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
 import { ALL_MODES, countModes, inMode, isFreeForAll } from "../riot/modes";
-import type { MatchRow } from "../riot/types";
+import { bigRoundsFigure, clutchFigure, duelFigures, kastOf } from "../riot/roundFigures";
+import type { MatchKast, MatchRow, RoundStats } from "../riot/types";
 
 const ROWS_PER_PAGE = 100;
 const SINGLE_ROUND = 1;
@@ -83,6 +84,34 @@ export function SummaryStrip({ matches }: { matches: MatchRow[] }) {
   return <Figures figures={summaryFigures(matches)} />;
 }
 
+const LOADING_VALUE = "…";
+const ROUND_FIGURE_LABELS = ["KAST", "deaths traded", "opening duels", "clutches won", "3K+ rounds"];
+
+function roundFigures(stats: RoundStats | null) {
+  if (!stats) return ROUND_FIGURE_LABELS.map((label) => ({ label, value: LOADING_VALUE }));
+  return [...duelFigures(stats), clutchFigure(stats), bigRoundsFigure(stats)];
+}
+
+function lastFigure(matches: MatchRow[]) {
+  const ranked = matches.filter((match) => match.rrEarned !== null);
+  if (ranked.length === 0) return { label: "kills a game", value: perGame(matches, (match) => match.kills) };
+  return {
+    label: "RR gained",
+    value: formatSigned(sum(ranked, (match) => match.rrEarned ?? 0)),
+    hint: `over ${ranked.length} ranked games with a saved RR change`,
+  };
+}
+
+function RoundSummary({ matches, stats }: { matches: MatchRow[]; stats: RoundStats | null }) {
+  return (
+    <div className="dense-figures">
+      <Figures figures={[...summaryFigures(matches), ...roundFigures(stats), lastFigure(matches)]} />
+    </div>
+  );
+}
+
+const formatKast = (kast: number | null) => (kast === null ? NOT_APPLICABLE : formatPercent(kast));
+
 interface BreakdownRow {
   key: string;
   label: string;
@@ -99,7 +128,13 @@ function groupMatches(matches: MatchRow[], keyOf: (match: MatchRow) => string): 
   return groups;
 }
 
-function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
+interface BreakdownProps {
+  title: string;
+  rows: BreakdownRow[];
+  kastByMatch?: Map<string, MatchKast>;
+}
+
+function Breakdown({ title, rows, kastByMatch }: BreakdownProps) {
   const sorted = [...rows].sort((left, right) => right.matches.length - left.matches.length);
   const isRounds = rows.every((row) => row.matches.every(isRoundBased));
   return (
@@ -111,6 +146,7 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
           <th>Won</th>
           {isRounds ? <th data-tip={STAT_TIPS["ACS"]}>ACS</th> : <th data-tip="Average kills per game">Kills</th>}
           <th data-tip={STAT_TIPS["K / D"]}>K / D</th>
+          {isRounds && kastByMatch && <th data-tip={STAT_TIPS["KAST"]}>KAST</th>}
         </tr>
       </thead>
       <tbody>
@@ -130,6 +166,7 @@ function Breakdown({ title, rows }: { title: string; rows: BreakdownRow[] }) {
                 : perGame(row.matches, (match) => match.kills)}
             </td>
             <td>{killDeathRatio(row.matches)}</td>
+            {isRounds && kastByMatch && <td>{formatKast(kastOf(row.matches, kastByMatch))}</td>}
           </tr>
         ))}
       </tbody>
@@ -155,10 +192,11 @@ interface MatchLineProps {
   match: MatchRow;
   map: GameMap | undefined;
   agent: Agent | undefined;
+  kast: number | null;
   onOpen: () => void;
 }
 
-function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
+function MatchLine({ match, map, agent, kast, onOpen }: MatchLineProps) {
   const roundBased = isRoundBased(match);
   return (
     <tr className={match.won ? "clickable is-win" : "clickable is-loss"} onClick={onOpen}>
@@ -188,6 +226,7 @@ function MatchLine({ match, map, agent, onOpen }: MatchLineProps) {
         {match.kills} / {match.deaths} / {match.assists}
       </td>
       <StatCells match={match} />
+      <td>{roundBased ? formatKast(kast) : NOT_APPLICABLE}</td>
       <td className={match.rrEarned === null ? "muted" : match.rrEarned >= 0 ? "gain" : "drop"}>
         {match.rrEarned === null ? NOT_APPLICABLE : formatSigned(match.rrEarned)}
       </td>
@@ -199,9 +238,10 @@ interface ModeOverviewProps {
   matches: MatchRow[];
   mapsByUrl: Map<string, GameMap>;
   agentsById: Map<string, Agent>;
+  kastByMatch?: Map<string, MatchKast>;
 }
 
-export function ModeOverview({ matches, mapsByUrl, agentsById }: ModeOverviewProps) {
+export function ModeOverview({ matches, mapsByUrl, agentsById, kastByMatch }: ModeOverviewProps) {
   const byMap = [...groupMatches(matches, (match) => match.mapId)].map(([mapId, group]) => ({
     key: mapId,
     label: mapsByUrl.get(mapId)?.displayName ?? "Unknown",
@@ -217,10 +257,10 @@ export function ModeOverview({ matches, mapsByUrl, agentsById }: ModeOverviewPro
   return (
     <div className="columns">
       <section className="card">
-        <Breakdown title="Map" rows={byMap} />
+        <Breakdown title="Map" rows={byMap} kastByMatch={kastByMatch} />
       </section>
       <section className="card">
-        <Breakdown title="Agent" rows={byAgent} />
+        <Breakdown title="Agent" rows={byAgent} kastByMatch={kastByMatch} />
       </section>
     </div>
   );
@@ -241,6 +281,13 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
     [client, puuid, dataVersion],
   );
 
+  const roundStats = useAsync(
+    async () => ({ mode, stats: await client.getRoundStats(puuid, mode === ALL_MODES ? null : mode) }),
+    [client, puuid, mode, dataVersion],
+  );
+  const stats = roundStats.data?.mode === mode ? roundStats.data.stats : null;
+  const kastByMatch = new Map((stats?.matchKast ?? []).map((entry) => [entry.matchId, entry]));
+
   return (
     <AsyncContent state={matches} skeletonRows={6}>
       {([saved, mapsByUrl, agentsById]) => {
@@ -253,11 +300,12 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
             {modes.length > 1 && (
               <ModePicker modes={[{ queueId: ALL_MODES, games: saved.length }, ...modes]} active={mode} onChange={changeMode} />
             )}
-            <SummaryStrip matches={rows} />
+            {rows.every(isRoundBased) ? <RoundSummary matches={rows} stats={stats} /> : <SummaryStrip matches={rows} />}
+            {roundStats.error && <p className="error-text">Round stats failed to load: {roundStats.error}</p>}
             <TabSections options={HISTORY_TABS}>
               {(tab) =>
                 tab === "breakdown" ? (
-                  <ModeOverview matches={rows} mapsByUrl={mapsByUrl} agentsById={agentsById} />
+                  <ModeOverview matches={rows} mapsByUrl={mapsByUrl} agentsById={agentsById} kastByMatch={kastByMatch} />
                 ) : (
                   <>
 <table className="match-table history-table">
@@ -271,6 +319,7 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
                         <th data-tip={STAT_TIPS["ADR"]}>ADR</th>
                         <th data-tip={STAT_TIPS["HS"]}>HS</th>
                         <th data-tip={STAT_TIPS["FK / FD"]}>FK / FD</th>
+                        <th data-tip={STAT_TIPS["KAST"]}>KAST</th>
                         <th data-tip={STAT_TIPS["RR"]}>RR</th>
                       </tr>
                     </thead>
@@ -281,6 +330,7 @@ export function MatchHistory({ puuid, emptyNote }: { puuid: string; emptyNote: s
                           match={match}
                           map={mapsByUrl.get(match.mapId)}
                           agent={agentsById.get(match.agentId)}
+                          kast={kastOf([match], kastByMatch)}
                           onOpen={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: puuid })}
                         />
                       ))}
