@@ -1,0 +1,60 @@
+import { createContext, useContext, useEffect, useState } from "react";
+
+import { presetForAgent, readPresets, withPreset } from "./riot/loadout";
+import type { RiotClient } from "./riot/types";
+
+const IDLE_POLL_MS = 5000;
+const AGENT_SELECT_POLL_MS = 2000;
+
+export interface EquippedPreset {
+  key: string;
+  presetName: string;
+}
+
+export const EquippedPresetContext = createContext<EquippedPreset | null>(null);
+
+export const useEquippedPreset = () => useContext(EquippedPresetContext);
+
+export function useAutoLoadout(client: RiotClient | null): EquippedPreset | null {
+  const [equipped, setEquipped] = useState<EquippedPreset | null>(null);
+
+  useEffect(() => {
+    setEquipped(null);
+    if (!client || client.isDemo) return;
+    let isCurrent = true;
+    let timer = 0;
+    let lastKey: string | null = null;
+
+    const equipForLockedAgent = async (): Promise<number> => {
+      if (!readPresets(client.puuid).some((preset) => preset.agentIds?.length)) return IDLE_POLL_MS;
+      const match = await client.getLiveMatch();
+      if (match?.phase !== "pregame") return IDLE_POLL_MS;
+      const me = match.players.find((player) => player.puuid === client.puuid);
+      if (!me?.agentId || !me.isAgentLocked) return AGENT_SELECT_POLL_MS;
+      const key = `${match.matchId}:${me.agentId}`;
+      const preset = presetForAgent(readPresets(client.puuid), me.agentId);
+      if (!preset || key === lastKey) return AGENT_SELECT_POLL_MS;
+      await client.saveLoadout(withPreset(await client.getLoadout(), preset.loadout));
+      lastKey = key;
+      if (isCurrent) setEquipped({ key, presetName: preset.name });
+      return AGENT_SELECT_POLL_MS;
+    };
+
+    const poll = async () => {
+      let delay = IDLE_POLL_MS;
+      try {
+        delay = await equipForLockedAgent();
+      } catch (reason) {
+        console.error("agent loadout was not applied", reason);
+      }
+      if (isCurrent) timer = window.setTimeout(poll, delay);
+    };
+    poll();
+    return () => {
+      isCurrent = false;
+      window.clearTimeout(timer);
+    };
+  }, [client]);
+
+  return equipped;
+}

@@ -9,6 +9,19 @@ export interface LoadoutPreset {
   name: string;
   savedAt: number;
   loadout: Loadout;
+  agentIds?: string[];
+}
+
+export function presetForAgent(presets: LoadoutPreset[], agentId: string): LoadoutPreset | undefined {
+  return presets.find((preset) => preset.agentIds?.includes(agentId));
+}
+
+export function toggleAgent(presets: LoadoutPreset[], presetId: string, agentId: string): LoadoutPreset[] {
+  return presets.map((preset) => {
+    const others = (preset.agentIds ?? []).filter((id) => id !== agentId);
+    const isAdded = preset.id === presetId && others.length === (preset.agentIds ?? []).length;
+    return { ...preset, agentIds: isAdded ? [...others, agentId] : others };
+  });
 }
 
 export function isDefaultSkin(weapon: Weapon, skin: Skin): boolean {
