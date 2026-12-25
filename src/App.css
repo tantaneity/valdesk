@@ -1707,13 +1707,13 @@ nav {
   border: 1px solid var(--rule-strong);
 }
 
-.preset-form {
+.preset-actions {
   display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
+  align-items: center;
+  gap: 14px;
 }
 
-.preset-form input,
+.draft-bar input,
 .drawer-filter {
   flex: 1;
   min-width: 0;
@@ -1726,7 +1726,7 @@ nav {
   outline: none;
 }
 
-.preset-form input:focus,
+.draft-bar input:focus,
 .drawer-filter:focus {
   border-bottom-color: var(--ink);
 }
@@ -1795,7 +1795,6 @@ nav {
 }
 
 .agent-picker {
-  grid-column: 1 / -1;
   animation: rise 0.25s var(--ease-out) both;
 }
 
@@ -1851,6 +1850,14 @@ nav {
 
 .draft-bar > span {
   flex: 1;
+}
+
+.draft-bar input {
+  flex: 0 0 180px;
+}
+
+.draft-bar .button {
+  white-space: nowrap;
 }
 
 .undo-button {
@@ -2519,7 +2526,7 @@ nav {
   }
 }
 
-.preset-form input,
+.draft-bar input,
 .drawer-filter {
   padding: 8px 10px;
   background: var(--paper-sunk);
@@ -2527,7 +2534,7 @@ nav {
   border-radius: 8px;
 }
 
-.preset-form input:focus,
+.draft-bar input:focus,
 .drawer-filter:focus {
   border-color: var(--accent);
 }
@@ -2915,6 +2922,10 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
 }
 
 @media (max-width: 1320px) {
+  .loadout-columns > .card {
+    order: -1;
+  }
+
   .columns,
   .columns-wide-left,
   .live-grid {

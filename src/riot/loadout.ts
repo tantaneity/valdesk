@@ -16,12 +16,13 @@ export function presetForAgent(presets: LoadoutPreset[], agentId: string): Loado
   return presets.find((preset) => preset.agentIds?.includes(agentId));
 }
 
-export function toggleAgent(presets: LoadoutPreset[], presetId: string, agentId: string): LoadoutPreset[] {
-  return presets.map((preset) => {
-    const others = (preset.agentIds ?? []).filter((id) => id !== agentId);
-    const isAdded = preset.id === presetId && others.length === (preset.agentIds ?? []).length;
-    return { ...preset, agentIds: isAdded ? [...others, agentId] : others };
-  });
+export function savePreset(presets: LoadoutPreset[], saved: LoadoutPreset): LoadoutPreset[] {
+  const updated = presets.map((preset) =>
+    preset.id === saved.id
+      ? saved
+      : { ...preset, agentIds: preset.agentIds?.filter((agentId) => !saved.agentIds?.includes(agentId)) },
+  );
+  return presets.some((preset) => preset.id === saved.id) ? updated : [saved, ...updated];
 }
 
 export function isDefaultSkin(weapon: Weapon, skin: Skin): boolean {

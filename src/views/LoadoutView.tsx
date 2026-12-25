@@ -19,7 +19,7 @@ import {
   presetForAgent,
   readPresets,
   replaceGun,
-  toggleAgent,
+  savePreset,
   withPreset,
   writeFavorites,
   writePresets,
@@ -46,6 +46,17 @@ const HISTORY_ROWS = 5;
 const MAIN_WEAPONS = ["Vandal", "Phantom", "Operator", "Sheriff", "Melee"];
 
 type Drawer = { kind: "gun"; weaponId: string } | { kind: "card" } | { kind: "title" } | { kind: "spray"; slot: number };
+
+interface PresetDraft {
+  id: string;
+  name: string;
+  agentIds: string[];
+}
+
+interface Draft {
+  loadout: Loadout;
+  preset: PresetDraft | null;
+}
 
 interface Catalog {
   weapons: Map<string, Weapon>;
@@ -311,37 +322,70 @@ function SpraysCard({ loadout, catalog, onOpen }: { loadout: Loadout; catalog: C
   );
 }
 
-interface AgentPickerProps {
-  preset: LoadoutPreset;
+interface AgentsCardProps {
+  preset: PresetDraft;
   presets: LoadoutPreset[];
   agents: Agent[];
-  onToggle: (agentId: string) => void;
+  onChange: (agentIds: string[]) => void;
 }
 
-function AgentPicker({ preset, presets, agents, onToggle }: AgentPickerProps) {
+function AgentsCard({ preset, presets, agents, onChange }: AgentsCardProps) {
+  const otherPresets = presets.filter((other) => other.id !== preset.id);
+
   return (
-    <div className="agent-picker">
-      <p className="muted">Lock one of these in agent select and “{preset.name}” goes on by itself.</p>
-      <div>
-        {agents.map((agent) => {
-          const agentId = agent.uuid.toLowerCase();
-          const isPicked = preset.agentIds?.includes(agentId) ?? false;
-          const owner = presetForAgent(presets, agentId);
-          return (
-            <button
-              key={agentId}
-              className={isPicked ? "agent-toggle active" : "agent-toggle"}
-              aria-pressed={isPicked}
-              aria-label={agent.displayName}
-              data-tip={owner && !isPicked ? `${agent.displayName}, now on “${owner.name}”` : agent.displayName}
-              onClick={() => onToggle(agentId)}
-            >
-              <img src={agent.displayIconSmall} alt="" />
-            </button>
-          );
-        })}
+    <Card title="Agents">
+      <div className="agent-picker">
+        <p className="muted">Lock one of these in agent select and this preset goes on by itself.</p>
+        <div>
+          {agents.map((agent) => {
+            const agentId = agent.uuid.toLowerCase();
+            const isPicked = preset.agentIds.includes(agentId);
+            const owner = presetForAgent(otherPresets, agentId);
+            return (
+              <button
+                key={agentId}
+                className={isPicked ? "agent-toggle active" : "agent-toggle"}
+                aria-pressed={isPicked}
+                aria-label={agent.displayName}
+                data-tip={owner ? `${agent.displayName}, now on “${owner.name}”` : agent.displayName}
+                onClick={() =>
+                  onChange(isPicked ? preset.agentIds.filter((id) => id !== agentId) : [...preset.agentIds, agentId])
+                }
+              >
+                <img src={agent.displayIconSmall} alt="" />
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </Card>
+  );
+}
+
+interface PresetBarProps {
+  name: string;
+  fallbackName: string;
+  onRename: (name: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+}
+
+function PresetBar({ name, fallbackName, onRename, onCancel, onSave }: PresetBarProps) {
+  return (
+    <form
+      className="draft-bar"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave();
+      }}
+    >
+      <input autoFocus aria-label="Preset name" placeholder={fallbackName} value={name} onChange={(event) => onRename(event.target.value)} />
+      <button className="button primary">Save</button>
+      <button type="button" className="text-button" onClick={onCancel}>
+        Cancel
+      </button>
+      <span className="muted">Pick skins below. What you wear now stays on.</span>
+    </form>
   );
 }
 
@@ -361,94 +405,68 @@ function MainGuns({ loadout, weapons }: { loadout: Loadout; weapons: Map<string,
 }
 
 interface PresetsCardProps {
-  puuid: string;
+  presets: LoadoutPreset[];
   agents: Agent[];
   weapons: Map<string, Weapon>;
-  loadout: Loadout;
-  onApply: (loadout: Loadout) => void;
+  onCreate: () => void;
+  onEdit: (preset: LoadoutPreset) => void;
+  onEquip: (preset: LoadoutPreset) => void;
+  onDelete: (preset: LoadoutPreset) => void;
   onRandomize: () => void;
 }
 
-function PresetsCard({ puuid, agents, weapons, loadout, onApply, onRandomize }: PresetsCardProps) {
-  const [presets, setPresets] = useState<LoadoutPreset[]>(() => readPresets(puuid));
-  const [name, setName] = useState("");
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+function PresetsCard({ presets, agents, weapons, onCreate, onEdit, onEquip, onDelete, onRandomize }: PresetsCardProps) {
   const agentsById = new Map(agents.map((agent) => [agent.uuid.toLowerCase(), agent]));
-
-  const update = (next: LoadoutPreset[]) => {
-    writePresets(puuid, next);
-    setPresets(next);
-  };
-
-  const save = () => {
-    const presetName = name.trim();
-    if (!presetName) return;
-    const others = presets.filter((preset) => preset.name !== presetName);
-    const agentIds = presets.find((preset) => preset.name === presetName)?.agentIds;
-    update([{ id: crypto.randomUUID(), name: presetName, savedAt: Date.now(), loadout, agentIds }, ...others]);
-    setName("");
-  };
 
   return (
     <Card
       title="Presets"
       action={
-        <button className="text-button" onClick={onRandomize} data-tip="Preview a random owned skin on every gun, favorites first">
-          Randomize
-        </button>
+        <span className="preset-actions">
+          <button className="text-button" onClick={onRandomize} data-tip="Preview a random owned skin on every gun, favorites first">
+            Randomize
+          </button>
+          <button className="button primary" onClick={onCreate}>
+            New preset
+          </button>
+        </span>
       }
     >
-      <form
-        className="preset-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-      >
-        <input placeholder="Name this loadout" value={name} onChange={(event) => setName(event.target.value)} />
-        <button className="button primary" disabled={!name.trim()}>
-          Save current
-        </button>
-      </form>
-      {presets.length === 0 ? (
-        <p className="empty-note">Save the current skins, buddies, card and title to swap back in one click.</p>
-      ) : (
-        <div className="row-stack">
-          {presets.map((preset) => (
-            <div key={preset.id} className="preset-row">
-              <div>
-                <strong>{preset.name}</strong>
-                <div className="muted">saved {formatRelative(preset.savedAt)}</div>
-              </div>
-              <button
-                className="preset-agents"
-                aria-expanded={expandedId === preset.id}
-                onClick={() => setExpandedId(expandedId === preset.id ? null : preset.id)}
-              >
-                {(preset.agentIds ?? []).slice(0, SHOWN_PRESET_AGENTS).map((agentId) => (
-                  <img key={agentId} src={agentsById.get(agentId)?.displayIconSmall} alt="" />
-                ))}
-                <span>{preset.agentIds?.length ? "Agents" : "Set agents"}</span>
-              </button>
-              <button className="button" onClick={() => onApply(withPreset(loadout, preset.loadout))}>
-                Apply
-              </button>
-              <button className="text-button" onClick={() => update(presets.filter((other) => other.id !== preset.id))}>
-                Delete
-              </button>
-              <MainGuns loadout={preset.loadout} weapons={weapons} />
-              {expandedId === preset.id && (
-                <AgentPicker
-                  preset={preset}
-                  presets={presets}
-                  agents={agents}
-                  onToggle={(agentId) => update(toggleAgent(presets, preset.id, agentId))}
-                />
-              )}
-            </div>
-          ))}
-        </div>
+      {presets.length === 0 && (
+        <p className="empty-note">Make a preset, pick agents for it, and it goes on by itself when you lock one of them.</p>
       )}
+      {presets.map((preset) => (
+        <div key={preset.id} className="preset-row">
+          <div>
+            <strong>{preset.name}</strong>
+            <div className="muted">saved {formatRelative(preset.savedAt)}</div>
+          </div>
+          {preset.agentIds?.length ? (
+            <button className="preset-agents" aria-label={`Change agents of ${preset.name}`} data-tip="Change agents" onClick={() => onEdit(preset)}>
+              {preset.agentIds.slice(0, SHOWN_PRESET_AGENTS).map((agentId) => (
+                <img key={agentId} src={agentsById.get(agentId)?.displayIconSmall} alt="" />
+              ))}
+              {preset.agentIds.length > SHOWN_PRESET_AGENTS && <span>+{preset.agentIds.length - SHOWN_PRESET_AGENTS}</span>}
+            </button>
+          ) : (
+            <button className="button" onClick={() => onEdit(preset)}>
+              Set agents
+            </button>
+          )}
+          <button className="button" onClick={() => onEquip(preset)}>
+            Equip
+          </button>
+          <span className="preset-actions">
+            <button className="text-button" onClick={() => onEdit(preset)}>
+              Edit
+            </button>
+            <button className="text-button" onClick={() => onDelete(preset)}>
+              Delete
+            </button>
+          </span>
+          <MainGuns loadout={preset.loadout} weapons={weapons} />
+        </div>
+      ))}
     </Card>
   );
 }
@@ -516,12 +534,19 @@ function useLoadoutSaver(initial: Loadout) {
   return { loadout, history, isSaving, error, save };
 }
 
-function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalog }) {
+interface LoadoutEditorProps {
+  initial: Loadout;
+  catalog: Catalog;
+  draft: Draft | null;
+  onDraftChange: (draft: Draft | null) => void;
+}
+
+function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: LoadoutEditorProps) {
   const client = useRiotClient();
   const { loadout: savedLoadout, history, isSaving, error, save } = useLoadoutSaver(initial);
-  const [draft, setDraft] = useState<Loadout | null>(null);
+  const [presets, setPresets] = useState<LoadoutPreset[]>(() => readPresets(client.puuid));
   const [undoTarget, setUndoTarget] = useState<Loadout | null>(null);
-  const loadout = draft ?? savedLoadout;
+  const loadout = draft?.loadout ?? savedLoadout;
   const [drawer, setDrawer] = useState<Drawer | null>(null);
   const [favorites, setFavorites] = useState<Set<string>>(() => readFavorites(client.puuid));
   const toggleFavorite = (skinId: string) => {
@@ -532,7 +557,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
   };
   const change = (next: Loadout) => {
     if (draft) {
-      setDraft(next);
+      setDraft({ ...draft, loadout: next });
       return;
     }
     setUndoTarget(null);
@@ -547,7 +572,33 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
     if (undoTarget) save(undoTarget);
     setUndoTarget(null);
   };
-  const randomize = () => setDraft(randomizeGuns(loadout, catalog.weapons, catalog.inventory, favorites));
+  const randomize = () =>
+    setDraft({ loadout: randomizeGuns(loadout, catalog.weapons, catalog.inventory, favorites), preset: null });
+  const updatePresets = (next: LoadoutPreset[]) => {
+    writePresets(client.puuid, next);
+    setPresets(next);
+  };
+  const openPreset = (next: Draft | null) => {
+    setDrawer(null);
+    setDraft(next);
+    window.scrollTo(0, 0);
+  };
+  const createPreset = () => openPreset({ loadout, preset: { id: crypto.randomUUID(), name: "", agentIds: [] } });
+  const editPreset = ({ id, name, agentIds = [], loadout: presetLoadout }: LoadoutPreset) =>
+    openPreset({ loadout: withPreset(savedLoadout, presetLoadout), preset: { id, name, agentIds } });
+  const changePreset = (changes: Partial<PresetDraft>) => {
+    if (draft?.preset) setDraft({ ...draft, preset: { ...draft.preset, ...changes } });
+  };
+  const pickedAgentNames = catalog.agents
+    .filter((agent) => draft?.preset?.agentIds.includes(agent.uuid.toLowerCase()))
+    .map((agent) => agent.displayName);
+  const fallbackPresetName = pickedAgentNames.join(", ") || `Preset ${presets.length + 1}`;
+  const storePreset = () => {
+    if (!draft?.preset) return;
+    const name = draft.preset.name.trim() || fallbackPresetName;
+    updatePresets(savePreset(presets, { ...draft.preset, name, savedAt: Date.now(), loadout: draft.loadout }));
+    openPreset(null);
+  };
   const titlesById = new Map(catalog.titles.map((title) => [title.uuid, title]));
   const gunsByWeapon = new Map(loadout.guns.map((gun) => [gun.weaponId, gun]));
   const weapons = [...catalog.weapons.values()].filter((weapon) => gunsByWeapon.has(weapon.uuid));
@@ -568,12 +619,22 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
     spray: "Spray",
     gun: drawerWeapon?.displayName,
   };
+  const draftStatus = draft && (draft.preset ? "Only in this preset" : "Preview, not saved");
   const savedStatus = isSaving ? "Saving…" : "Saved to your account";
-  const status = error ? <span className="error-text">Not saved: {error}</span> : draft ? "Preview, not saved" : savedStatus;
+  const status = error ? <span className="error-text">Not saved: {error}</span> : draftStatus ?? savedStatus;
 
   return (
     <div className="stack">
-      {draft && (
+      {draft?.preset && (
+        <PresetBar
+          name={draft.preset.name}
+          fallbackName={fallbackPresetName}
+          onRename={(name) => changePreset({ name })}
+          onCancel={() => openPreset(null)}
+          onSave={storePreset}
+        />
+      )}
+      {draft && !draft.preset && (
         <div className="draft-bar" role="status">
           <span>
             <strong>Random pick.</strong> Your account still has the old loadout.
@@ -584,12 +645,12 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
           <button className="button" onClick={randomize}>
             Reroll
           </button>
-          <button className="button primary" onClick={() => replaceAll(draft)}>
+          <button className="button primary" onClick={() => replaceAll(draft.loadout)}>
             Equip
           </button>
         </div>
       )}
-      <div className="columns columns-wide-left">
+      <div className="columns columns-wide-left loadout-columns">
         <div className="column">
           <Card
             title="Identity"
@@ -621,16 +682,29 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
               </div>
             </div>
           </Card>
-          <HistoryCard history={history} loadout={savedLoadout} weapons={catalog.weapons} onApply={replaceAll} />
+          {!draft?.preset && (
+            <HistoryCard history={history} loadout={savedLoadout} weapons={catalog.weapons} onApply={replaceAll} />
+          )}
         </div>
-        <PresetsCard
-          puuid={client.puuid}
-          agents={catalog.agents}
-          weapons={catalog.weapons}
-          loadout={loadout}
-          onApply={replaceAll}
-          onRandomize={randomize}
-        />
+        {draft?.preset ? (
+          <AgentsCard
+            preset={draft.preset}
+            presets={presets}
+            agents={catalog.agents}
+            onChange={(agentIds) => changePreset({ agentIds })}
+          />
+        ) : (
+          <PresetsCard
+            presets={presets}
+            agents={catalog.agents}
+            weapons={catalog.weapons}
+            onCreate={createPreset}
+            onEdit={editPreset}
+            onEquip={(preset) => replaceAll(withPreset(savedLoadout, preset.loadout))}
+            onDelete={(preset) => updatePresets(presets.filter((other) => other.id !== preset.id))}
+            onRandomize={randomize}
+          />
+        )}
       </div>
       <SpraysCard loadout={loadout} catalog={catalog} onOpen={(slot) => setDrawer({ kind: "spray", slot })} />
       {CATEGORY_ORDER.map((category) => {
@@ -686,6 +760,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
 export function LoadoutView() {
   const client = useRiotClient();
   const equippedKey = useEquippedPreset()?.key;
+  const [draft, setDraft] = useState<Draft | null>(null);
   const state = useAsync(async () => {
     const [loadout, inventory, weapons, buddies, cards, titles, sprays, agents] = await Promise.all([
       client.getLoadout(),
@@ -711,7 +786,15 @@ export function LoadoutView() {
 
   return (
     <AsyncContent state={state} skeletonRows={6}>
-      {(loaded) => <LoadoutEditor key={loaded.equippedKey} initial={loaded.loadout} catalog={loaded.catalog} />}
+      {(loaded) => (
+        <LoadoutEditor
+          key={loaded.equippedKey}
+          initial={loaded.loadout}
+          catalog={loaded.catalog}
+          draft={draft}
+          onDraftChange={setDraft}
+        />
+      )}
     </AsyncContent>
   );
 }
