@@ -43,7 +43,7 @@ const CATEGORY_PREFIX = "EEquippableCategory::";
 const ESCAPE_KEY = "Escape";
 const SHOWN_PRESET_AGENTS = 3;
 const HISTORY_ROWS = 5;
-const HISTORY_WEAPONS = ["Vandal", "Phantom", "Operator", "Sheriff", "Melee"];
+const MAIN_WEAPONS = ["Vandal", "Phantom", "Operator", "Sheriff", "Melee"];
 
 type Drawer = { kind: "gun"; weaponId: string } | { kind: "card" } | { kind: "title" } | { kind: "spray"; slot: number };
 
@@ -345,15 +345,31 @@ function AgentPicker({ preset, presets, agents, onToggle }: AgentPickerProps) {
   );
 }
 
+function MainGuns({ loadout, weapons }: { loadout: Loadout; weapons: Map<string, Weapon> }) {
+  const mainWeapons = MAIN_WEAPONS.flatMap((name) => [...weapons.values()].filter((weapon) => weapon.displayName === name));
+
+  return (
+    <div className="main-guns">
+      {mainWeapons.map((weapon) => {
+        const gun = loadout.guns.find((candidate) => candidate.weaponId === weapon.uuid);
+        if (!gun) return null;
+        const skinName = skinOf(weapon, gun)?.displayName ?? weapon.displayName;
+        return <img key={weapon.uuid} src={gunImage(weapon, gun)} alt={skinName} data-tip={skinName} />;
+      })}
+    </div>
+  );
+}
+
 interface PresetsCardProps {
   puuid: string;
   agents: Agent[];
+  weapons: Map<string, Weapon>;
   loadout: Loadout;
   onApply: (loadout: Loadout) => void;
   onRandomize: () => void;
 }
 
-function PresetsCard({ puuid, agents, loadout, onApply, onRandomize }: PresetsCardProps) {
+function PresetsCard({ puuid, agents, weapons, loadout, onApply, onRandomize }: PresetsCardProps) {
   const [presets, setPresets] = useState<LoadoutPreset[]>(() => readPresets(puuid));
   const [name, setName] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -420,6 +436,7 @@ function PresetsCard({ puuid, agents, loadout, onApply, onRandomize }: PresetsCa
               <button className="text-button" onClick={() => update(presets.filter((other) => other.id !== preset.id))}>
                 Delete
               </button>
+              <MainGuns loadout={preset.loadout} weapons={weapons} />
               {expandedId === preset.id && (
                 <AgentPicker
                   preset={preset}
@@ -446,7 +463,6 @@ interface HistoryCardProps {
 function HistoryCard({ history, loadout, weapons, onApply }: HistoryCardProps) {
   const [shownRows, setShownRows] = useState(HISTORY_ROWS);
   const earlier = history.slice(1);
-  const shownWeapons = HISTORY_WEAPONS.flatMap((name) => [...weapons.values()].filter((weapon) => weapon.displayName === name));
 
   return (
     <Card title="Worn before">
@@ -454,14 +470,7 @@ function HistoryCard({ history, loadout, weapons, onApply }: HistoryCardProps) {
       {earlier.slice(0, shownRows).map((entry) => (
         <div key={entry.id} className="history-row">
           <span className="muted">{formatMatchDate(entry.equippedAt)}</span>
-          <div className="history-guns">
-            {shownWeapons.map((weapon) => {
-              const gun = entry.loadout.guns.find((candidate) => candidate.weaponId === weapon.uuid);
-              if (!gun) return null;
-              const skinName = skinOf(weapon, gun)?.displayName ?? weapon.displayName;
-              return <img key={weapon.uuid} src={gunImage(weapon, gun)} alt={skinName} data-tip={skinName} />;
-            })}
-          </div>
+          <MainGuns loadout={entry.loadout} weapons={weapons} />
           <button className="button" onClick={() => onApply(withPreset(loadout, entry.loadout))}>
             Equip
           </button>
@@ -617,6 +626,7 @@ function LoadoutEditor({ initial, catalog }: { initial: Loadout; catalog: Catalo
         <PresetsCard
           puuid={client.puuid}
           agents={catalog.agents}
+          weapons={catalog.weapons}
           loadout={loadout}
           onApply={replaceAll}
           onRandomize={randomize}
