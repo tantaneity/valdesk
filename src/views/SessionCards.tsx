@@ -1,8 +1,10 @@
+import { ShareButton } from "../components/ShareButton";
 import { AsyncContent, Card, Figures } from "../components/ui";
-import { formatDecimal, formatRelative, formatSigned } from "../format";
+import { formatDecimal, formatMatchDate, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
-import { fetchCompetitiveTiers } from "../riot/content";
-import type { MatchRow, RankPoint } from "../riot/types";
+import { fetchAgentsById, fetchCompetitiveTiers, fetchMapsByUrl } from "../riot/content";
+import type { MatchRow, RankPoint, RiotClient } from "../riot/types";
+import type { CardResult, ShareCard } from "../shareCard";
 import { isRoundBased, NOT_APPLICABLE } from "./MatchesView";
 
 const SESSION_GAP_MS = 100 * 60 * 1000;
@@ -29,6 +31,50 @@ function latestSession(matches: MatchRow[]): MatchRow[] {
 const total = (matches: MatchRow[], pick: (match: MatchRow) => number) =>
   matches.reduce((sum, match) => sum + pick(match), 0);
 
+function sessionResult(wins: number, losses: number): CardResult {
+  if (wins === losses) return "draw";
+  return wins > losses ? "win" : "loss";
+}
+
+function mostPlayedAgent(session: MatchRow[]): string {
+  const games = new Map<string, number>();
+  for (const match of session) games.set(match.agentId, (games.get(match.agentId) ?? 0) + 1);
+  return [...games].sort((left, right) => right[1] - left[1])[0][0];
+}
+
+interface SessionCardSource {
+  session: MatchRow[];
+  rrEarned: number | null;
+  figures: ShareCard["figures"];
+}
+
+async function buildSessionCard(client: RiotClient, { session, rrEarned, figures }: SessionCardSource): Promise<ShareCard> {
+  const [names, mapsByUrl, agentsById] = await Promise.all([
+    client.getNames([client.puuid]),
+    fetchMapsByUrl(),
+    fetchAgentsById(),
+  ]);
+  const wins = session.filter((match) => match.won).length;
+  const losses = session.length - wins;
+  return {
+    context: `Session of ${session.length} ${session.length === 1 ? "game" : "games"} · ${formatMatchDate(session[session.length - 1].startedAt)}`,
+    player: names.get(client.puuid)?.gameName ?? "",
+    headline: `${wins}–${losses}`,
+    result: sessionResult(wins, losses),
+    rrEarned,
+    figures,
+    rounds: [],
+    games: session.map((match) => ({
+      map: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map",
+      score: isRoundBased(match) ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost",
+      killLine: `${match.kills} / ${match.deaths} / ${match.assists}`,
+      rrEarned: match.rrEarned,
+      won: match.won,
+    })),
+    portrait: agentsById.get(mostPlayedAgent(session))?.fullPortrait ?? null,
+  };
+}
+
 export function SessionCard() {
   const client = useRiotClient();
   const navigator = useNavigator();
@@ -45,22 +91,33 @@ export function SessionCard() {
           const knownRr = session.filter((match) => match.rrEarned !== null);
           const roundGames = session.filter(isRoundBased);
           const rounds = total(roundGames, (match) => match.roundsPlayed);
+          const rrEarned = knownRr.length > 0 ? total(knownRr, (match) => match.rrEarned ?? 0) : null;
+          const kills = total(session, (match) => match.kills);
+          const deaths = total(session, (match) => match.deaths);
+          const killDeath = formatDecimal(kills / Math.max(deaths, 1), 2);
+          const averageScore = rounds > 0 ? formatDecimal(total(roundGames, (match) => match.score) / rounds, 0) : NOT_APPLICABLE;
+          const sharedFigures = [
+            { label: "K / D", value: killDeath },
+            { label: "ACS", value: averageScore },
+            { label: "kills", value: String(kills) },
+            { label: "deaths", value: String(deaths) },
+          ];
           const figures = [
             { label: "games", value: String(session.length) },
             { label: "won–lost", value: `${wins}–${session.length - wins}` },
             {
               label: knownRr.length < session.length ? `RR, ${knownRr.length} rated` : "RR",
-              value: knownRr.length > 0 ? formatSigned(total(knownRr, (match) => match.rrEarned ?? 0)) : NOT_APPLICABLE,
+              value: rrEarned === null ? NOT_APPLICABLE : formatSigned(rrEarned),
             },
-            { label: "acs", value: rounds > 0 ? formatDecimal(total(roundGames, (match) => match.score) / rounds, 0) : NOT_APPLICABLE },
-            {
-              label: "k / d",
-              value: formatDecimal(total(session, (match) => match.kills) / Math.max(total(session, (match) => match.deaths), 1), 2),
-            },
+            { label: "acs", value: averageScore },
+            { label: "k / d", value: killDeath },
           ];
           return (
             <>
-              <p className="muted">Last game {formatRelative(session[0].startedAt)}</p>
+              <div className="session-head">
+                <p className="muted">Last game {formatRelative(session[0].startedAt)}</p>
+                <ShareButton buildCard={() => buildSessionCard(client, { session, rrEarned, figures: sharedFigures })} />
+              </div>
               <Figures figures={figures} isCompact />
               <div className="session-games">
                 {[...session].reverse().map((match) => (

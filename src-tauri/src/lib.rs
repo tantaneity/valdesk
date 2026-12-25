@@ -302,6 +302,17 @@ async fn get_insights(state: State<'_, AppState>, database: State<'_, Mutex<Data
     Ok(analytics::build_insights(&games, now_ms()?))
 }
 
+#[tauri::command]
+async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(picture) = request.body() else {
+        return Err("expected picture bytes".to_string());
+    };
+    let folder = app.path().download_dir().map_err(|error| error.to_string())?;
+    let path = folder.join(format!("valdesk-{}.png", now_ms()?));
+    std::fs::write(&path, picture).map_err(|error| error.to_string())?;
+    tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|error| error.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -336,7 +347,8 @@ pub fn run() {
             get_round_stats,
             get_match_rounds,
             get_teammates,
-            get_own_presence
+            get_own_presence,
+            save_picture
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

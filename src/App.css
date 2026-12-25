@@ -3712,3 +3712,52 @@ img {
 .identity-rank .rank-name {
   font-size: clamp(22px, 2.2vw, 30px);
 }
+
+.hero-meta .button {
+  margin-left: 8px;
+  padding: 5px 12px;
+}
+
+.session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.share-dialog {
+  width: min(920px, calc(100vw - 48px));
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+}
+
+.share-dialog::backdrop {
+  background: rgba(6, 7, 9, 0.78);
+}
+
+.share-body {
+  padding: 16px;
+}
+
+.share-preview {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+
+.share-preview img {
+  display: block;
+  width: 100%;
+}
+
+.share-body footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.share-body footer .text-button {
+  margin-left: auto;
+}

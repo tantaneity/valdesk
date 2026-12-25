@@ -1,12 +1,16 @@
+import type { ReactNode } from "react";
+
+import { ShareButton } from "../components/ShareButton";
 import { AsyncContent, Card, CountUp, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
 import { STAT_TIPS } from "../constants";
-import { formatMatchDate, formatPercent, formatSigned } from "../format";
+import { formatDecimal, formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
-import { fetchAgentsById, fetchMapsByUrl } from "../riot/content";
+import { fetchAgentsById, fetchMapsByUrl, fetchQueueNames } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
 import type { Buy, Duel, MatchRow, PlayerName, RoundFacts } from "../riot/types";
+import type { ShareCard } from "../shareCard";
 import { EconomyChart } from "./EconomyChart";
-import { NOT_APPLICABLE, StatCells } from "./MatchesView";
+import { hasDamageData, isRoundBased, NOT_APPLICABLE, perRound, shotShare, StatCells } from "./MatchesView";
 
 const REGULATION_HALF = 12;
 const RESULT_LABELS: Record<string, string> = {
@@ -218,14 +222,50 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuu
   );
 }
 
+interface MatchCardSource {
+  focus: MatchRow;
+  map: GameMap | undefined;
+  agent: Agent | undefined;
+  player: string;
+  kast: number | undefined;
+  rounds: RoundFacts[];
+}
+
+async function buildMatchCard({ focus, map, agent, player, kast, rounds }: MatchCardSource): Promise<ShareCard> {
+  const queueNames = await fetchQueueNames();
+  const isDraw = focus.roundsWon === focus.roundsLost;
+  return {
+    context: [
+      map?.displayName ?? "Unknown map",
+      queueNames.get(focus.queueId) ?? formatQueue(focus.queueId),
+      formatMatchDate(focus.startedAt),
+    ].join(" · "),
+    player,
+    headline: `${focus.roundsWon}–${focus.roundsLost}`,
+    result: isDraw ? "draw" : focus.won ? "win" : "loss",
+    rrEarned: focus.rrEarned,
+    figures: [
+      { label: "K / D / A", value: `${focus.kills} / ${focus.deaths} / ${focus.assists}` },
+      { label: "ACS", value: formatDecimal(perRound(focus.score, focus), 0) },
+      ...(hasDamageData(focus) ? [{ label: "ADR", value: formatDecimal(perRound(focus.damage, focus), 0) }] : []),
+      ...(kast === undefined ? [] : [{ label: "KAST", value: formatPercent(kast) }]),
+      { label: "HS", value: formatPercent(shotShare(focus.headshots, focus.bodyshots, focus.legshots)) },
+    ],
+    rounds,
+    games: [],
+    portrait: agent?.fullPortrait ?? null,
+  };
+}
+
 interface MatchHeroProps {
   focus: MatchRow;
   map: GameMap | undefined;
   agent: Agent | undefined;
   isOwn: boolean;
+  share: ReactNode;
 }
 
-function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
+function MatchHero({ focus, map, agent, isOwn, share }: MatchHeroProps) {
   const isDraw = focus.roundsWon === focus.roundsLost;
   const outcome = isDraw ? "Draw" : focus.won ? "Victory" : "Defeat";
   return (
@@ -238,6 +278,7 @@ function MatchHero({ focus, map, agent, isOwn }: MatchHeroProps) {
           <span className="muted">·</span>
           <QueueName queueId={focus.queueId} />
           <span className="muted">· {formatMatchDate(focus.startedAt)}</span>
+          {share}
         </div>
         <div className="live-call">
           <div className="live-score">
@@ -307,6 +348,23 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
               map={mapsByUrl.get(first.mapId)}
               agent={agentsById.get(focus.agentId)}
               isOwn={focusPuuid === client.puuid}
+              share={
+                focusPuuid === client.puuid &&
+                isRoundBased(focus) && (
+                  <ShareButton
+                    buildCard={() =>
+                      buildMatchCard({
+                        focus,
+                        map: mapsByUrl.get(first.mapId),
+                        agent: agentsById.get(focus.agentId),
+                        player: names.get(focusPuuid)?.gameName ?? "",
+                        kast: kastByPuuid.get(focusPuuid),
+                        rounds: rounds.rounds,
+                      })
+                    }
+                  />
+                )
+              }
             />
             <TabSections options={tabs}>
               {(tab) => {
