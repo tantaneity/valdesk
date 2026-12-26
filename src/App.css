@@ -2706,28 +2706,6 @@ nav {
   color: var(--ink-soft);
 }
 
-body:has(.kept-view:not(.is-parked) .lineup) {
-  background: #0e1013;
-}
-
-body:has(.kept-view:not(.is-parked) .lineup)::before {
-  display: none;
-}
-
-.page:has(.kept-view:not(.is-parked) .lineup) > .page-title {
-  display: none;
-}
-
-.lineup {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 124px minmax(0, 1fr);
-  margin-top: 6px;
-}
-
-.lineup.is-pregame {
-  grid-template-columns: minmax(0, 1fr) 124px;
-}
-
 .lineup-loading {
   height: 480px;
 }
@@ -2736,182 +2714,153 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
   color: var(--ink-soft);
 }
 
-.lineup-team {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 3px;
-}
-
-.strip {
-  --art-height: min(520px, calc(100vh - 290px));
-  --you-rise: 36px;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: var(--you-rise) 0 0;
-  font-size: 12px;
-  text-align: left;
-}
-
-.strip.is-you {
-  padding-top: 0;
-}
-
-.strip-art {
+.live-map {
   position: relative;
-  flex-shrink: 0;
-  height: var(--art-height);
-  margin-bottom: 12px;
-  overflow: hidden;
-  background: #1c3036;
-}
-
-.lineup-enemy .strip-art {
-  background: #3a2023;
-}
-
-.strip.is-you .strip-art {
-  height: calc(var(--art-height) + var(--you-rise));
-  background: #2c5560;
-}
-
-.strip:hover .strip-art {
-  filter: brightness(1.18);
-}
-
-.strip-art img {
-  position: absolute;
-  top: -74px;
-  left: 50%;
-  height: 820px;
-  max-width: none;
-  transform: translateX(-50%);
-}
-
-.lineup-enemy .strip-art img {
-  transform: translateX(-50%) scaleX(-1);
-}
-
-.strip.is-picking .strip-art img {
-  opacity: 0.4;
-}
-
-.strip-name {
-  overflow: hidden;
-  padding-right: 6px;
-  font-size: 14px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.strip-rank {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-}
-
-.strip-stats {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin-top: 6px;
+  justify-content: center;
+  height: 190px;
+  padding: 0 28px;
+  overflow: hidden;
+  background: #0e1013;
 }
 
-.strip-stats .rank-badge {
-  pointer-events: none;
+.live-map > :not(img) {
+  position: relative;
 }
 
-.strip-won {
-  color: var(--muted);
+.live-map-splash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.3;
 }
 
-.strip-name.is-hidden {
-  font-weight: 400;
-  color: var(--muted);
+.live-map-agent {
+  position: absolute;
+  top: -14px;
+  right: 24px;
+  height: 420px;
 }
 
-.lineup-middle {
-  align-self: center;
-  padding: 0 10px;
-  text-align: center;
-}
-
-.lineup-middle h2 {
-  font-size: 16px;
+.live-map h2,
+.live-team h2 {
+  font-size: 15px;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
   color: var(--ink);
 }
 
-.lineup-middle strong {
-  display: grid;
-  margin: 14px 0;
-  font-size: 82px;
+.live-map strong {
+  margin: 6px 0 8px;
+  font-size: 64px;
   font-weight: 600;
-  letter-spacing: -0.05em;
-  line-height: 0.95;
+  letter-spacing: -0.04em;
+  line-height: 1;
 }
 
-.lineup-middle i {
-  font-style: normal;
-  color: var(--muted);
-}
-
-.lineup-middle p {
-  font-size: 13px;
+.live-map strong span {
   color: var(--ink-soft);
 }
 
-.lineup-notes {
+.live-map p {
+  font-size: 15px;
+}
+
+.live-notes {
   display: grid;
-  gap: 6px;
-  grid-column: 1 / -1;
+  gap: 4px;
   max-width: 90ch;
-  margin-top: 22px;
   font-size: 14px;
+  color: var(--ink-soft);
+}
+
+.live-teams {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.live-teams.is-pregame {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 700px;
+}
+
+.live-team h2 {
+  margin-bottom: 8px;
+}
+
+.live-player {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 148px 74px 70px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px;
+  font-size: 14px;
+  text-align: left;
+  border-top: 1px solid var(--rule);
+}
+
+.live-player.is-you {
+  background: var(--paper-raised);
+}
+
+.live-player:hover {
+  background: var(--paper-hover);
+}
+
+.live-player small {
+  display: block;
+  font-size: 12px;
   color: var(--muted);
 }
 
-@media (max-width: 1180px) {
-  .lineup {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 12px;
-  }
+.live-agent,
+.live-agent img {
+  display: block;
+  width: 40px;
+  height: 40px;
+}
 
-  .lineup.is-pregame {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.live-player.is-picking .live-agent img {
+  opacity: 0.4;
+}
 
-  .lineup-middle {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    display: flex;
-    align-items: baseline;
-    justify-self: start;
-    gap: 14px;
-    padding: 0;
-  }
+.live-name,
+.live-name > * {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .lineup-middle strong {
-    display: flex;
-    gap: 10px;
-    margin: 0;
-    font-size: 40px;
-  }
+.live-name > span {
+  display: block;
+  font-weight: 600;
+}
 
-  .strip {
-    --art-height: min(480px, calc(100vh - 340px));
-    --you-rise: 18px;
-  }
+.live-rank {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
 
-  .strip-rank {
-    gap: 2px;
-    font-size: 14px;
-  }
+.live-form {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.live-form .is-win {
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .live-grid {
@@ -2928,6 +2877,7 @@ body:has(.kept-view:not(.is-parked) .lineup)::before {
 
   .columns,
   .columns-wide-left,
+  .live-teams,
   .live-grid {
     grid-template-columns: minmax(0, 1fr);
   }

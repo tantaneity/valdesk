@@ -35,7 +35,8 @@ function useLiveMatch() {
       fetchAgentsById(),
       fetchMapsByUrl(),
     ]);
-    return { match, names, agentsById, mapName: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map" };
+    const map = mapsByUrl.get(match.mapId);
+    return { match, names, agentsById, mapName: map?.displayName ?? "Unknown map", mapSplash: map?.splash };
   }, [client]);
 
   useEffect(() => {
@@ -101,9 +102,9 @@ function QueueButton({ party, onToggled }: { party: Party; onToggled: () => void
   );
 }
 
-function PartyCard() {
+function PartyCard({ matchPhase }: { matchPhase: string | null }) {
   const client = useRiotClient();
-  const party = useAsync(() => client.getParty(), [client]);
+  const party = useAsync(() => client.getParty(), [client, matchPhase]);
   return (
     <Card title="Party" action={<IconButton icon="refresh" label="Refresh party" onClick={party.reload} />}>
       <AsyncContent state={party}>
@@ -114,7 +115,7 @@ function PartyCard() {
                 <MemberRow key={member.puuid} member={member} />
               ))}
             </div>
-            <QueueButton party={data} onToggled={party.reload} />
+            {matchPhase === null && <QueueButton party={data} onToggled={party.reload} />}
           </>
         )}
       </AsyncContent>
@@ -196,13 +197,11 @@ export function LiveView() {
   return (
     <div className="stack">
       <LiveMatchSection live={live} />
-      {!live.data && (
-        <div className="live-grid">
-          <PartyCard />
-          <MissionsCard />
-          <LoadoutCard />
-        </div>
-      )}
+      <div className="live-grid">
+        <PartyCard matchPhase={live.data?.match.phase ?? null} />
+        <MissionsCard />
+        <LoadoutCard />
+      </div>
     </div>
   );
 }

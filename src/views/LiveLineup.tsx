@@ -1,4 +1,4 @@
-import { RankBadge } from "../components/ui";
+import { RankBadge, RankName } from "../components/ui";
 import { formatPercent, formatTitleCase } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchCompetitiveTiers, fetchSeasonsById } from "../riot/content";
@@ -123,61 +123,69 @@ function byRank(left: LobbyPlayer, right: LobbyPlayer): number {
   );
 }
 
-function displayNameOf({ name, agent }: LobbyPlayer): string {
-  return name?.gameName ?? agent?.displayName ?? "Picking";
-}
-
-function StripStats({ snapshot }: { snapshot: LobbyPlayer["snapshot"] }) {
-  const tiers = useAsync(fetchCompetitiveTiers, []);
+function PlayerStats({ snapshot }: { snapshot: LobbyPlayer["snapshot"] }) {
   if (snapshot === undefined) return <span className="skeleton skeleton-inline" />;
-  if (snapshot === null) return <span className="strip-won">No stats</span>;
+  if (snapshot === null) return <span className="muted">No stats</span>;
   const { latest, form, currentAct, peakTier } = snapshot;
   const tier = latest?.tierAfter ?? 0;
-  const rankName = (rank: number) => formatTitleCase(tiers.data?.get(rank)?.tierName ?? "Unrated");
-  const results = [...form].reverse().map((game) => (game.rankedRatingEarned > 0 ? "W" : "L"));
-  const details = [
-    rankName(tier),
-    ...(peakTier > tier ? [`peak ${rankName(peakTier)}`] : []),
-    ...(currentAct ? [`${currentAct.games} games this act`] : []),
-    ...(results.length > 0 ? [`last ${results.length}: ${results.join(" ")}`] : []),
-  ];
   return (
-    <span className="strip-stats" data-tip={details.join(", ")}>
-      <span className="strip-rank">
+    <>
+      <span className="live-rank">
         <RankBadge tier={tier} size="small" />
-        {latest?.rankedRatingAfter}
+        <span>
+          <span>
+            <RankName tier={tier} /> <span className="muted">{latest?.rankedRatingAfter}</span>
+          </span>
+          {peakTier > tier && (
+            <small>
+              peak <RankName tier={peakTier} />
+            </small>
+          )}
+        </span>
       </span>
-      <span className="strip-won">
+      <span className="live-act">
         {currentAct ? `${formatPercent(currentAct.wins / currentAct.games)} won` : "No games"}
+        <small>{currentAct ? `${currentAct.games} games` : "this act"}</small>
       </span>
-    </span>
+      <span className="live-form" data-tip={`Last ${form.length} ranked games, newest on the right`}>
+        {[...form].reverse().map((game) => {
+          const isWin = game.rankedRatingEarned > 0;
+          return (
+            <span key={game.matchId} className={isWin ? "is-win" : undefined}>
+              {isWin ? "W" : "L"}
+            </span>
+          );
+        })}
+      </span>
+    </>
   );
 }
 
-function PlayerStrip({ entry }: { entry: LobbyPlayer }) {
+function PlayerRow({ entry }: { entry: LobbyPlayer }) {
   const navigator = useNavigator();
   const { player, agent, name, snapshot, isYou } = entry;
-  const classes = ["strip", isYou && "is-you", !player.isAgentLocked && "is-picking"].filter(Boolean).join(" ");
+  const classes = ["live-player", isYou && "is-you", !player.isAgentLocked && "is-picking"].filter(Boolean).join(" ");
+  const agentName = agent?.displayName ?? "Picking";
   return (
     <button className={classes} onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}>
-      <span className="strip-art" data-tip={agent?.displayName}>
-        {agent?.fullPortrait && <img src={agent.fullPortrait} alt={agent.displayName} />}
+      <span className="live-agent">{agent && <img src={agent.displayIconSmall} alt="" />}</span>
+      <span className="live-name" data-tip={name ? `${name.gameName}#${name.tagLine}` : undefined}>
+        <span>{name?.gameName ?? agentName}</span>
+        <small>{name ? agentName : "Name hidden"}</small>
       </span>
-      <span className={name ? "strip-name" : "strip-name is-hidden"} data-tip={name ? `${name.gameName}#${name.tagLine}` : "Name hidden"}>
-        {displayNameOf(entry)}
-      </span>
-      <StripStats snapshot={snapshot} />
+      <PlayerStats snapshot={snapshot} />
     </button>
   );
 }
 
-function LineupTeam({ players, side }: { players: LobbyPlayer[]; side: "ally" | "enemy" }) {
+function LiveTeam({ title, players }: { title: string; players: LobbyPlayer[] }) {
   return (
-    <div className={`lineup-team lineup-${side}`}>
+    <section className="live-team">
+      <h2>{title}</h2>
       {[...players].sort(byRank).map((entry) => (
-        <PlayerStrip key={entry.player.puuid} entry={entry} />
+        <PlayerRow key={entry.player.puuid} entry={entry} />
       ))}
-    </div>
+    </section>
   );
 }
 
@@ -193,30 +201,36 @@ export function LiveLineup({ data }: { data: LiveMatchData }) {
   const hints = useHints(data);
   const { score, teamId, isMissing } = useRoundScore(data);
   const isPregame = data.match.phase === "pregame";
+  const myAgent = lobby.find((entry) => entry.isYou)?.agent;
   const notes = [
     ...(isPregame ? [AGENT_SELECT_NOTE] : []),
     ...(isMissing ? [MISSING_SCORE_NOTE] : []),
     ...(hints.data ?? []).map((hint) => hint.text),
   ];
   return (
-    <section className={isPregame ? "lineup is-pregame" : "lineup"}>
-      <LineupTeam players={lobby.filter((entry) => entry.player.isAlly)} side="ally" />
-      <div className="lineup-middle">
+    <>
+      <header className="live-map">
+        {data.mapSplash && <img className="live-map-splash" src={data.mapSplash} alt="" />}
+        {myAgent?.fullPortrait && <img className="live-map-agent" src={myAgent.fullPortrait} alt="" />}
         <h2>{data.mapName}</h2>
         {score && (
           <strong>
-            {score.ally}
-            <i>{score.enemy}</i>
+            {score.ally} <span>: {score.enemy}</span>
           </strong>
         )}
         <p>{describeSituation(data, score, teamId)}</p>
+      </header>
+      {notes.length > 0 && (
+        <div className="live-notes">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      )}
+      <div className={isPregame ? "live-teams is-pregame" : "live-teams"}>
+        <LiveTeam title="Your team" players={lobby.filter((entry) => entry.player.isAlly)} />
+        {!isPregame && <LiveTeam title="Opponents" players={lobby.filter((entry) => !entry.player.isAlly)} />}
       </div>
-      {!isPregame && <LineupTeam players={lobby.filter((entry) => !entry.player.isAlly)} side="enemy" />}
-      <div className="lineup-notes">
-        {notes.map((note) => (
-          <p key={note}>{note}</p>
-        ))}
-      </div>
-    </section>
+    </>
   );
 }
