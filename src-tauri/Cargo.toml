@@ -1,6 +1,6 @@
 [package]
 name = "valdesk"
-version = "0.1.13"
+version = "0.1.14"
 license = "MIT"
 description = "Desktop companion for VALORANT"
 authors = ["tantaneity"]
