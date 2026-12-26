@@ -2,13 +2,14 @@ import { isTauri } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check } from "@tauri-apps/plugin-updater";
 import type { Update } from "@tauri-apps/plugin-updater";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAsync } from "../hooks";
 
 type InstallState = { kind: "idle" } | { kind: "downloading"; done: number; total: number } | { kind: "failed"; reason: string };
 
 const PERCENT = 100;
+const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 async function installUpdate(update: Update, onProgress: (done: number, total: number) => void) {
   let done = 0;
@@ -24,6 +25,13 @@ async function installUpdate(update: Update, onProgress: (done: number, total: n
 export function UpdateNotice() {
   const update = useAsync(async () => (isTauri() ? check() : null), []);
   const [install, setInstall] = useState<InstallState>({ kind: "idle" });
+  const isDownloading = install.kind === "downloading";
+
+  useEffect(() => {
+    if (isDownloading) return;
+    const timer = window.setInterval(update.reload, CHECK_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [isDownloading, update.reload]);
 
   if (!update.data) return null;
   const available = update.data;
