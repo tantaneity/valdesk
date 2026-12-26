@@ -3,6 +3,7 @@ import { readStoredList, writeStoredList } from "./storage";
 import type { BuddyInstance, GunLoadout, Inventory, Loadout } from "./types";
 
 const PRESETS_KEY_PREFIX = "valdesk.loadoutPresets.";
+const AUTO_EQUIP_OFF_KEY_PREFIX = "valdesk.autoEquipOff.";
 
 export interface LoadoutPreset {
   id: string;
@@ -10,17 +11,39 @@ export interface LoadoutPreset {
   savedAt: number;
   loadout: Loadout;
   agentIds?: string[];
+  isForAllAgents?: boolean;
+}
+
+export function isAutoEquipOn(puuid: string): boolean {
+  return localStorage.getItem(AUTO_EQUIP_OFF_KEY_PREFIX + puuid) === null;
+}
+
+export function setAutoEquip(puuid: string, isOn: boolean): void {
+  if (isOn) localStorage.removeItem(AUTO_EQUIP_OFF_KEY_PREFIX + puuid);
+  else localStorage.setItem(AUTO_EQUIP_OFF_KEY_PREFIX + puuid, "1");
+}
+
+export function isAutoPreset(preset: LoadoutPreset): boolean {
+  return Boolean(preset.isForAllAgents || preset.agentIds?.length);
 }
 
 export function presetForAgent(presets: LoadoutPreset[], agentId: string): LoadoutPreset | undefined {
   return presets.find((preset) => preset.agentIds?.includes(agentId));
 }
 
+export function presetToEquip(presets: LoadoutPreset[], agentId: string): LoadoutPreset | undefined {
+  return presetForAgent(presets, agentId) ?? presets.find((preset) => preset.isForAllAgents);
+}
+
 export function savePreset(presets: LoadoutPreset[], saved: LoadoutPreset): LoadoutPreset[] {
   const updated = presets.map((preset) =>
     preset.id === saved.id
       ? saved
-      : { ...preset, agentIds: preset.agentIds?.filter((agentId) => !saved.agentIds?.includes(agentId)) },
+      : {
+          ...preset,
+          agentIds: preset.agentIds?.filter((agentId) => !saved.agentIds?.includes(agentId)),
+          isForAllAgents: preset.isForAllAgents && !saved.isForAllAgents,
+        },
   );
   return presets.some((preset) => preset.id === saved.id) ? updated : [saved, ...updated];
 }

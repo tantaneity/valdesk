@@ -1748,6 +1748,31 @@ nav {
   cursor: pointer;
 }
 
+.preset-agents.is-off {
+  opacity: 0.4;
+}
+
+.check-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: fit-content;
+  margin-bottom: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.check-line input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.check-line small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .preset-agents:hover {
   color: var(--ink);
 }

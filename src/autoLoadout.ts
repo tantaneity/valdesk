@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
-import { presetForAgent, readPresets, withPreset } from "./riot/loadout";
+import { isAutoEquipOn, isAutoPreset, presetToEquip, readPresets, withPreset } from "./riot/loadout";
 import { rememberLoadout } from "./riot/loadoutHistory";
 import type { RiotClient } from "./riot/types";
 
@@ -27,13 +27,13 @@ export function useAutoLoadout(client: RiotClient | null): EquippedPreset | null
     let lastKey: string | null = null;
 
     const equipForLockedAgent = async (): Promise<number> => {
-      if (!readPresets(client.puuid).some((preset) => preset.agentIds?.length)) return IDLE_POLL_MS;
+      if (!isAutoEquipOn(client.puuid) || !readPresets(client.puuid).some(isAutoPreset)) return IDLE_POLL_MS;
       const match = await client.getLiveMatch();
       if (match?.phase !== "pregame") return IDLE_POLL_MS;
       const me = match.players.find((player) => player.puuid === client.puuid);
       if (!me?.agentId || !me.isAgentLocked) return AGENT_SELECT_POLL_MS;
       const key = `${match.matchId}:${me.agentId}`;
-      const preset = presetForAgent(readPresets(client.puuid), me.agentId);
+      const preset = presetToEquip(readPresets(client.puuid), me.agentId);
       if (!preset || key === lastKey) return AGENT_SELECT_POLL_MS;
       const previous = await client.getLoadout();
       rememberLoadout(client.puuid, previous, false);

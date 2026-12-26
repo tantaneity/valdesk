@@ -11,6 +11,8 @@ import {
   buddyByLevel,
   equipSkin,
   freeBuddyInstance,
+  isAutoEquipOn,
+  isAutoPreset,
   ownedChromas,
   ownedLevels,
   ownedSkins,
@@ -20,6 +22,7 @@ import {
   readPresets,
   replaceGun,
   savePreset,
+  setAutoEquip,
   withPreset,
   writeFavorites,
   writePresets,
@@ -51,6 +54,7 @@ interface PresetDraft {
   id: string;
   name: string;
   agentIds: string[];
+  isForAllAgents: boolean;
 }
 
 interface Draft {
@@ -326,16 +330,28 @@ interface AgentsCardProps {
   preset: PresetDraft;
   presets: LoadoutPreset[];
   agents: Agent[];
-  onChange: (agentIds: string[]) => void;
+  onChange: (changes: Partial<PresetDraft>) => void;
 }
 
 function AgentsCard({ preset, presets, agents, onChange }: AgentsCardProps) {
   const otherPresets = presets.filter((other) => other.id !== preset.id);
+  const otherForAll = otherPresets.find((other) => other.isForAllAgents);
 
   return (
     <Card title="Agents">
       <div className="agent-picker">
         <p className="muted">Lock one of these in agent select and this preset goes on by itself.</p>
+        <label className="check-line">
+          <input
+            type="checkbox"
+            checked={preset.isForAllAgents}
+            onChange={(event) => onChange({ isForAllAgents: event.target.checked })}
+          />
+          <span>
+            All agents without their own preset
+            {otherForAll && <small>now on “{otherForAll.name}”</small>}
+          </span>
+        </label>
         <div>
           {agents.map((agent) => {
             const agentId = agent.uuid.toLowerCase();
@@ -349,7 +365,9 @@ function AgentsCard({ preset, presets, agents, onChange }: AgentsCardProps) {
                 aria-label={agent.displayName}
                 data-tip={owner ? `${agent.displayName}, now on “${owner.name}”` : agent.displayName}
                 onClick={() =>
-                  onChange(isPicked ? preset.agentIds.filter((id) => id !== agentId) : [...preset.agentIds, agentId])
+                  onChange({
+                    agentIds: isPicked ? preset.agentIds.filter((id) => id !== agentId) : [...preset.agentIds, agentId],
+                  })
                 }
               >
                 <img src={agent.displayIconSmall} alt="" />
@@ -415,8 +433,31 @@ interface PresetsCardProps {
   onRandomize: () => void;
 }
 
+function PresetAgents({ preset, agentsById }: { preset: LoadoutPreset; agentsById: Map<string, Agent> }) {
+  const { agentIds = [], isForAllAgents } = preset;
+  const hiddenCount = agentIds.length - SHOWN_PRESET_AGENTS;
+  const labels = [
+    ...(hiddenCount > 0 ? [`+${hiddenCount}`] : []),
+    ...(isForAllAgents ? [agentIds.length > 0 ? "+ others" : "All agents"] : []),
+  ];
+  return (
+    <>
+      {agentIds.slice(0, SHOWN_PRESET_AGENTS).map((agentId) => (
+        <img key={agentId} src={agentsById.get(agentId)?.displayIconSmall} alt="" />
+      ))}
+      {labels.length > 0 && <span>{labels.join(" ")}</span>}
+    </>
+  );
+}
+
 function PresetsCard({ presets, agents, weapons, onCreate, onEdit, onEquip, onDelete, onRandomize }: PresetsCardProps) {
+  const { puuid } = useRiotClient();
+  const [isAutoOn, setIsAutoOn] = useState(() => isAutoEquipOn(puuid));
   const agentsById = new Map(agents.map((agent) => [agent.uuid.toLowerCase(), agent]));
+  const toggleAuto = (isOn: boolean) => {
+    setAutoEquip(puuid, isOn);
+    setIsAutoOn(isOn);
+  };
 
   return (
     <Card
@@ -435,18 +476,24 @@ function PresetsCard({ presets, agents, weapons, onCreate, onEdit, onEquip, onDe
       {presets.length === 0 && (
         <p className="empty-note">Make a preset, pick agents for it, and it goes on by itself when you lock one of them.</p>
       )}
+      {presets.some(isAutoPreset) && (
+        <label className="check-line">
+          <input type="checkbox" checked={isAutoOn} onChange={(event) => toggleAuto(event.target.checked)} />
+          <span>
+            Change loadout when I lock an agent
+            {!isAutoOn && <small>Off. What you wear now stays on for every agent.</small>}
+          </span>
+        </label>
+      )}
       {presets.map((preset) => (
         <div key={preset.id} className="preset-row">
           <div>
             <strong>{preset.name}</strong>
             <div className="muted">saved {formatRelative(preset.savedAt)}</div>
           </div>
-          {preset.agentIds?.length ? (
-            <button className="preset-agents" aria-label={`Change agents of ${preset.name}`} data-tip="Change agents" onClick={() => onEdit(preset)}>
-              {preset.agentIds.slice(0, SHOWN_PRESET_AGENTS).map((agentId) => (
-                <img key={agentId} src={agentsById.get(agentId)?.displayIconSmall} alt="" />
-              ))}
-              {preset.agentIds.length > SHOWN_PRESET_AGENTS && <span>+{preset.agentIds.length - SHOWN_PRESET_AGENTS}</span>}
+          {isAutoPreset(preset) ? (
+            <button className={isAutoOn ? "preset-agents" : "preset-agents is-off"} aria-label={`Change agents of ${preset.name}`} data-tip="Change agents" onClick={() => onEdit(preset)}>
+              <PresetAgents preset={preset} agentsById={agentsById} />
             </button>
           ) : (
             <button className="button" onClick={() => onEdit(preset)}>
@@ -583,16 +630,17 @@ function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: Loa
     setDraft(next);
     window.scrollTo(0, 0);
   };
-  const createPreset = () => openPreset({ loadout, preset: { id: crypto.randomUUID(), name: "", agentIds: [] } });
-  const editPreset = ({ id, name, agentIds = [], loadout: presetLoadout }: LoadoutPreset) =>
-    openPreset({ loadout: withPreset(savedLoadout, presetLoadout), preset: { id, name, agentIds } });
+  const createPreset = () => openPreset({ loadout, preset: { id: crypto.randomUUID(), name: "", agentIds: [], isForAllAgents: false } });
+  const editPreset = ({ id, name, agentIds = [], isForAllAgents = false, loadout: presetLoadout }: LoadoutPreset) =>
+    openPreset({ loadout: withPreset(savedLoadout, presetLoadout), preset: { id, name, agentIds, isForAllAgents } });
   const changePreset = (changes: Partial<PresetDraft>) => {
     if (draft?.preset) setDraft({ ...draft, preset: { ...draft.preset, ...changes } });
   };
   const pickedAgentNames = catalog.agents
     .filter((agent) => draft?.preset?.agentIds.includes(agent.uuid.toLowerCase()))
     .map((agent) => agent.displayName);
-  const fallbackPresetName = pickedAgentNames.join(", ") || `Preset ${presets.length + 1}`;
+  const fallbackPresetName =
+    pickedAgentNames.join(", ") || (draft?.preset?.isForAllAgents ? "All agents" : `Preset ${presets.length + 1}`);
   const storePreset = () => {
     if (!draft?.preset) return;
     const name = draft.preset.name.trim() || fallbackPresetName;
@@ -691,7 +739,7 @@ function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: Loa
             preset={draft.preset}
             presets={presets}
             agents={catalog.agents}
-            onChange={(agentIds) => changePreset({ agentIds })}
+            onChange={changePreset}
           />
         ) : (
           <PresetsCard
