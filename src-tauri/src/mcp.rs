@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use crate::db::{Database, MatchRow};
 use crate::game_content::GameContent;
 use crate::habits::{MatchSample, find_habits, nearest_teammate, player_rounds, sample};
-use crate::now_ms;
+use crate::wardrobe::{GunChoice, LoadoutDraft, LoadoutFolder, OwnedSkin};
+use crate::{CONTENT_FILE, DATABASE_FILE, now_ms};
 use crate::round_stats::{KillEvent, RoundDetails, RoundFacts, kill_item, parse};
 
 const MODERN_VERSION: &str = "2026-07-28";
@@ -24,6 +25,7 @@ const DEFAULT_MATCHES: i64 = 10;
 const MAX_MATCHES: i64 = 50;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const MS_PER_SECOND: i64 = 1000;
+const MAX_DRAFT_NAME: usize = 40;
 
 const RANKS: [&str; 8] = ["Iron", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Ascendant", "Immortal"];
 const DIVISIONS_PER_RANK: i64 = 3;
@@ -40,7 +42,12 @@ Rules for the answer:
 - The data has no movement between kills, no crosshair placement, no comms and no ability use per round. Never guess about them: ask the user what happened in the round instead.
 - Opponents come without names. A low account level or one big game does not prove a smurf: low level accounts score like everyone else in saved lobbies. Never call an opponent a smurf from this data. valdesk marks suspects itself, in Live and on the match scoreboard, because it can see their rank rating history: point the user there.
 - Spots are the nearest map callout and ignore height, so neighbouring spots can be mixed up.
-Answer in the user's language and keep it short.";
+Answer in the user's language and keep it short.
+
+valdesk can also take loadout ideas. When the user asks for a loadout, call list_skins, choose from what they own and call create_loadout_draft.
+- You see skin and variant names, not pictures. Choose by the skin line and by colors written in variant names, and say so when a color is your guess.
+- If they don't own enough skins for the idea, use the closest ones and name the weapons that don't match.
+- A draft waits in the Loadout tab of valdesk until the user looks at it and saves it. You can't equip anything, so never say a loadout is on.";
 
 fn rank_name(tier: i64) -> String {
     match tier {
@@ -57,6 +64,7 @@ struct Reviewer {
     database: Database,
     content: GameContent,
     puuid: String,
+    loadouts: LoadoutFolder,
 }
 
 #[derive(Deserialize)]
@@ -81,6 +89,23 @@ struct HabitArguments {
     days: Option<i64>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SkinArguments {
+    weapons: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DraftArguments {
+    name: String,
+    guns: Vec<GunChoice>,
+    #[serde(default)]
+    agents: Vec<String>,
+    #[serde(default)]
+    all_other_agents: bool,
+}
+
 struct RpcError {
     code: i64,
     message: String,
@@ -102,11 +127,16 @@ fn is_same_name(filter: &Option<String>, name: &str) -> bool {
 }
 
 impl Reviewer {
-    fn open(database: &Path, content: &Path) -> Result<Self, String> {
-        let database = Database::open_read_only(database)
+    fn open(app_data: &Path) -> Result<Self, String> {
+        let database = Database::open_read_only(&app_data.join(DATABASE_FILE))
             .map_err(|reason| format!("valdesk has no saved matches here yet, open the app and sign in first ({reason})"))?;
         let puuid = database.latest_account()?.ok_or("Sign in to valdesk first, there is no account yet")?;
-        Ok(Self { content: GameContent::load(content, now_ms()?)?, database, puuid })
+        Ok(Self {
+            content: GameContent::load(&app_data.join(CONTENT_FILE), now_ms()?)?,
+            loadouts: LoadoutFolder::open(app_data, &puuid)?,
+            database,
+            puuid,
+        })
     }
 
     fn call(&self, name: &str, input: Value) -> Result<Value, String> {
@@ -114,6 +144,8 @@ impl Reviewer {
             "list_matches" => self.list_matches(arguments(input)?),
             "get_match" => self.get_match(arguments(input)?),
             "find_habits" => self.find_habits(arguments(input)?),
+            "list_skins" => self.list_skins(arguments(input)?),
+            "create_loadout_draft" => self.create_loadout_draft(arguments(input)?),
             _ => Err(format!("Unknown tool: {name}")),
         }
     }
@@ -242,6 +274,49 @@ impl Reviewer {
         }
         Ok(report)
     }
+
+    fn list_skins(&self, input: SkinArguments) -> Result<Value, String> {
+        let is_wanted = |name: &str| input.weapons.as_ref().is_none_or(|wanted| wanted.iter().any(|weapon| weapon.eq_ignore_ascii_case(name)));
+        let weapons: serde_json::Map<String, Value> = self
+            .loadouts
+            .wardrobe()?
+            .weapons
+            .iter()
+            .filter(|weapon| is_wanted(&weapon.name))
+            .map(|weapon| (weapon.name.clone(), weapon.skins.iter().map(describe_skin).collect()))
+            .collect();
+        Ok(json!({ "owned": weapons }))
+    }
+
+    fn create_loadout_draft(&self, input: DraftArguments) -> Result<Value, String> {
+        let name = input.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_DRAFT_NAME {
+            return Err(format!("name must have 1 to {MAX_DRAFT_NAME} characters"));
+        }
+        let find_agent = |agent: &String| self.content.agent_id(agent).ok_or_else(|| format!("There is no agent called {agent}"));
+        let created_at = now_ms()?;
+        self.loadouts.save_draft(LoadoutDraft {
+            id: created_at.to_string(),
+            created_at,
+            name: name.to_string(),
+            agent_ids: input.agents.iter().map(find_agent).collect::<Result<_, _>>()?,
+            is_for_all_agents: input.all_other_agents,
+            guns: self.loadouts.wardrobe()?.pick_all(&input.guns)?,
+        })?;
+        Ok(json!({
+            "draft": name,
+            "weapons_changed": input.guns.len(),
+            "next": "Not equipped. It waits in the Loadout tab of valdesk, where the user can look at it and save or delete it."
+        }))
+    }
+}
+
+fn describe_skin(skin: &OwnedSkin) -> Value {
+    if skin.variants.len() < 2 {
+        return json!({ "skin": skin.name });
+    }
+    let variants: Vec<&str> = skin.variants.iter().map(|variant| variant.name.as_str()).collect();
+    json!({ "skin": skin.name, "variants": variants })
 }
 
 fn tools() -> Value {
@@ -289,6 +364,49 @@ fn tools() -> Value {
                 "additionalProperties": false
             },
             "annotations": read_only
+        },
+        {
+            "name": "list_skins",
+            "title": "List owned skins",
+            "description": "Weapon skins the user owns, by weapon, with the variants they unlocked. Call it before create_loadout_draft.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "weapons": { "type": "array", "items": { "type": "string" }, "description": "Only these weapons, for example Vandal and Melee. All of them by default" }
+                },
+                "additionalProperties": false
+            },
+            "annotations": read_only
+        },
+        {
+            "name": "create_loadout_draft",
+            "title": "Draft a loadout",
+            "description": "Leaves a loadout draft in the Loadout tab of valdesk. Only skins and variants from list_skins, spelled the same. It equips nothing: the user looks at the draft and saves or deletes it. Weapons left out keep the skin the user wears now. A draft with the same name replaces the one still waiting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": { "type": "string", "maxLength": MAX_DRAFT_NAME, "description": "Short name for the preset" },
+                    "guns": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "weapon": { "type": "string" },
+                                "skin": { "type": "string" },
+                                "variant": { "type": "string", "description": "The first one if left out" }
+                            },
+                            "required": ["weapon", "skin"],
+                            "additionalProperties": false
+                        }
+                    },
+                    "agents": { "type": "array", "items": { "type": "string" }, "description": "Agents the saved preset goes on for, for example Reyna. Only the ones the user named" },
+                    "all_other_agents": { "type": "boolean", "description": "Also use it for every agent without a preset of their own. Only if the user asked" }
+                },
+                "required": ["name", "guns"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false }
         }
     ])
 }
@@ -366,8 +484,8 @@ fn answer(line: &str, run: &impl Fn(&str, Value) -> Result<Value, String>) -> Op
     })
 }
 
-pub fn serve(database: &Path, content: &Path) -> Result<(), String> {
-    let run = |name: &str, input: Value| Reviewer::open(database, content)?.call(name, input);
+pub fn serve(app_data: &Path) -> Result<(), String> {
+    let run = |name: &str, input: Value| Reviewer::open(app_data)?.call(name, input);
     let mut output = std::io::stdout().lock();
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|error| error.to_string())?;

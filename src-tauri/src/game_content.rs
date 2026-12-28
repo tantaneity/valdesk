@@ -112,6 +112,10 @@ impl GameContent {
         self.agents.get(&agent_id.to_lowercase()).cloned().unwrap_or_else(|| "unknown agent".to_string())
     }
 
+    pub fn agent_id(&self, name: &str) -> Option<String> {
+        self.agents.iter().find(|(_, agent)| agent.eq_ignore_ascii_case(name.trim())).map(|(id, _)| id.clone())
+    }
+
     pub fn weapon(&self, item: &str) -> String {
         self.weapons.get(item).cloned().unwrap_or_else(|| item.to_string())
     }

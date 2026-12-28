@@ -25,7 +25,7 @@ fn bundle(executable: &str) -> Result<Vec<u8>, String> {
         "name": "valdesk",
         "display_name": "valdesk",
         "version": env!("CARGO_PKG_VERSION"),
-        "description": "Reads your finished VALORANT matches saved by valdesk",
+        "description": "Goes through your finished VALORANT matches and drafts loadouts from skins you own",
         "author": { "name": env!("CARGO_PKG_AUTHORS") },
         "server": {
             "type": "binary",

@@ -9,6 +9,7 @@ mod mcp;
 mod riot;
 mod round_stats;
 mod sync;
+mod wardrobe;
 mod web_auth;
 
 use std::sync::{Arc, Mutex, RwLock};
@@ -20,6 +21,7 @@ use db::{Database, MatchRow, PlayerCard, Teammate};
 use riot::{RiotSession, Service, SessionInfo};
 use round_stats::{MatchRounds, RoundStats};
 use sync::SyncReport;
+use wardrobe::{LoadoutDraft, LoadoutFolder, Wardrobe};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 use web_auth::{LoginMode, LoginProfile};
@@ -319,13 +321,35 @@ async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resul
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|error| error.to_string())
 }
 
+fn own_loadouts(app: &AppHandle, state: &AppState, puuid: &str) -> Result<LoadoutFolder, String> {
+    if state.current()?.puuid() != puuid {
+        return Err("another account is open now".to_string());
+    }
+    LoadoutFolder::open(&app.path().app_data_dir().map_err(|error| error.to_string())?, puuid)
+}
+
+#[tauri::command]
+async fn save_wardrobe(app: AppHandle, state: State<'_, AppState>, puuid: String, wardrobe: Wardrobe) -> Result<(), String> {
+    own_loadouts(&app, &state, &puuid)?.save_wardrobe(&wardrobe)
+}
+
+#[tauri::command]
+async fn list_loadout_drafts(app: AppHandle, state: State<'_, AppState>, puuid: String) -> Result<Vec<LoadoutDraft>, String> {
+    own_loadouts(&app, &state, &puuid)?.drafts()
+}
+
+#[tauri::command]
+async fn remove_loadout_draft(app: AppHandle, state: State<'_, AppState>, puuid: String, id: String) -> Result<(), String> {
+    own_loadouts(&app, &state, &puuid)?.remove_draft(&id)
+}
+
 fn app_context() -> tauri::Context {
     tauri::generate_context!()
 }
 
 pub fn run_mcp() -> Result<(), String> {
     let folder = dirs::data_dir().ok_or("no app data folder")?.join(&app_context().config().identifier);
-    mcp::serve(&folder.join(DATABASE_FILE), &folder.join(CONTENT_FILE))
+    mcp::serve(&folder)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -364,6 +388,9 @@ pub fn run() {
             get_teammates,
             get_own_presence,
             save_picture,
+            save_wardrobe,
+            list_loadout_drafts,
+            remove_loadout_draft,
             connect_ai::claude_code_command,
             connect_ai::add_to_claude
         ])
