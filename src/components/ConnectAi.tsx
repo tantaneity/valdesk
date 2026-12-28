@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { Modal } from "./ui";
 
-const DEMO_COMMAND = "claude mcp add -s user valdesk -- valdesk --mcp";
+const DEMO_COMMAND = 'claude mcp add -s user valdesk "--" "valdesk" --mcp';
 
 async function addToClaude(): Promise<string> {
   if (isTauri()) await invoke("add_to_claude");

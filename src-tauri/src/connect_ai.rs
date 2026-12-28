@@ -48,9 +48,13 @@ fn write_bundle(folder: &Path, executable: &str) -> Result<std::path::PathBuf, S
     Ok(path)
 }
 
+fn terminal_command(executable: &str) -> String {
+    format!(r#"claude mcp add -s user valdesk "--" "{executable}" {MCP_FLAG}"#)
+}
+
 #[tauri::command]
 pub fn claude_code_command() -> Result<String, String> {
-    Ok(format!("claude mcp add -s user valdesk -- \"{}\" {MCP_FLAG}", own_path()?))
+    own_path().map(|path| terminal_command(&path))
 }
 
 #[tauri::command]
@@ -65,6 +69,12 @@ mod tests {
     use std::io::Read;
 
     use super::*;
+
+    #[test]
+    fn should_quote_separator_when_command_is_pasted_into_powershell() {
+        let command = terminal_command(r"C:\Some One\valdesk.exe");
+        assert_eq!(command, r#"claude mcp add -s user valdesk "--" "C:\Some One\valdesk.exe" --mcp"#);
+    }
 
     #[test]
     fn should_point_claude_at_installed_app_when_bundle_is_opened() {
