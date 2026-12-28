@@ -25,6 +25,10 @@ const MAX_MATCHES: i64 = 50;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 const MS_PER_SECOND: i64 = 1000;
 
+const RANKS: [&str; 8] = ["Iron", "Bronze", "Silver", "Gold", "Platinum", "Diamond", "Ascendant", "Immortal"];
+const DIVISIONS_PER_RANK: i64 = 3;
+const FIRST_RANKED_TIER: i64 = 3;
+const RADIANT_TIER: i64 = 27;
 const INSTRUCTIONS: &str = "Reviews the user's own finished VALORANT matches saved by valdesk.
 Rules for the answer:
 - Say one or two things, not a list. Each one needs its number, the lobby's number next to it and the rounds it comes from, so the user can open them.
@@ -34,8 +38,20 @@ Rules for the answer:
 - For dies_here_more_often look at fights_won_at_this_spot first. If the user wins about as many fights there as the lobby, it is just where they fight: say that plainly and do not tell them to avoid the spot.
 - The lobby comparison does not know roles. A sentinel holding one site dies there more often than the lobby. Look at the agents in the examples first and say so when that could explain it.
 - The data has no movement between kills, no crosshair placement, no comms and no ability use per round. Never guess about them: ask the user what happened in the round instead.
+- Opponents come without names. A low account level or one big game does not prove a smurf: low level accounts score like everyone else in saved lobbies. Never call an opponent a smurf from this data. valdesk marks suspects itself, in Live and on the match scoreboard, because it can see their rank rating history: point the user there.
 - Spots are the nearest map callout and ignore height, so neighbouring spots can be mixed up.
 Answer in the user's language and keep it short.";
+
+fn rank_name(tier: i64) -> String {
+    match tier {
+        RADIANT_TIER => "Radiant".to_string(),
+        FIRST_RANKED_TIER..RADIANT_TIER => {
+            let step = tier - FIRST_RANKED_TIER;
+            format!("{} {}", RANKS[(step / DIVISIONS_PER_RANK) as usize], step % DIVISIONS_PER_RANK + 1)
+        }
+        _ => "Unranked".to_string(),
+    }
+}
 
 struct Reviewer {
     database: Database,
@@ -132,17 +148,33 @@ impl Reviewer {
             .match_details_json(&input.match_id)?
             .ok_or_else(|| format!("Match {} is not saved. Take an id from list_matches", input.match_id))?;
         let details = parse(&document)?;
-        let row = self
-            .database
-            .scoreboard(&input.match_id)?
-            .into_iter()
+        let scoreboard = self.database.scoreboard(&input.match_id)?;
+        let row = scoreboard
+            .iter()
             .find(|row| row.puuid == self.puuid)
             .ok_or("The signed in account did not play this match")?;
+        let opponents: Vec<Value> = scoreboard
+            .iter()
+            .filter(|player| player.team_id != row.team_id)
+            .map(|player| self.describe_opponent(&details, player))
+            .collect();
         let rounds: Vec<Value> = player_rounds(&details, &self.puuid, &self.content)
             .iter()
             .map(|round| self.describe_round(&details, &round.facts))
             .collect();
-        Ok(json!({ "match": self.describe_match(&row)?, "rounds": rounds }))
+        Ok(json!({ "match": self.describe_match(row)?, "opponents": opponents, "rounds": rounds }))
+    }
+
+    fn describe_opponent(&self, details: &RoundDetails, row: &MatchRow) -> Value {
+        json!({
+            "agent": self.content.agent(&row.agent_id),
+            "rank": rank_name(row.competitive_tier),
+            "account_level": details.players.iter().find(|player| player.subject == row.puuid).map(|player| player.account_level),
+            "kda": format!("{}/{}/{}", row.kills, row.deaths, row.assists),
+            "combat_score": row.score / row.rounds_played.max(1),
+            "damage_per_round": row.damage / row.rounds_played.max(1),
+            "first_kills": row.first_kills,
+        })
     }
 
     fn describe_round(&self, details: &RoundDetails, facts: &RoundFacts) -> Value {
@@ -249,7 +281,7 @@ fn tools() -> Value {
         {
             "name": "get_match",
             "title": "Get match rounds",
-            "description": "One match round by round: side, buys, the user's kills and death with time, place, weapon, players alive, distance to the nearest teammate and whether the death was traded. Use it to look at the example rounds from find_habits or to go through one game.",
+            "description": "One match round by round: side, buys, the user's kills and death with time, place, weapon, players alive, distance to the nearest teammate and whether the death was traded, plus the opponents by agent with rank, account level and stats. Use it to look at the example rounds from find_habits or to go through one game.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "match_id": { "type": "string" } },
@@ -372,6 +404,11 @@ mod tests {
         assert_eq!(discover(MODERN_VERSION)["result"]["supportedVersions"], json!([MODERN_VERSION]));
         let refused = discover("1900-01-01");
         assert_eq!((&refused["error"]["code"], &refused["error"]["data"]["supported"]), (&json!(UNSUPPORTED_VERSION), &json!([MODERN_VERSION])));
+    }
+
+    #[test]
+    fn should_name_rank_when_tier_is_first_last_or_missing() {
+        assert_eq!([3, 20, 26, 27, 0].map(rank_name), ["Iron 1", "Diamond 3", "Immortal 3", "Radiant", "Unranked"]);
     }
 
     #[test]
