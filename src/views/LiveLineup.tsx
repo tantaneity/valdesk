@@ -1,41 +1,20 @@
-import { RankBadge, RankName } from "../components/ui";
+import { RankBadge, RankName, SmurfTag } from "../components/ui";
 import { formatPercent, formatTitleCase } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
-import { fetchCompetitiveTiers, fetchSeasonsById } from "../riot/content";
+import { fetchCompetitiveTiers } from "../riot/content";
 import type { Agent } from "../riot/content";
 import { buildHints } from "../riot/hints";
-import type { LivePlayer, PlayerName, RiotClient, RoundScore } from "../riot/types";
+import { readSmurfSigns } from "../riot/smurf";
+import type { SmurfRead } from "../riot/smurf";
+import { fetchSnapshot } from "../riot/snapshot";
+import type { Snapshot } from "../riot/snapshot";
+import type { LivePlayer, PlayerName, RoundScore } from "../riot/types";
 import type { LiveMatchData } from "./LiveView";
 
 const FORM_GAMES = 5;
 const HINT_MATCH_LIMIT = 500;
 const MISSING_SCORE_NOTE = "Round score shows up when valdesk runs on the PC you play on, next to the Riot Client.";
 const AGENT_SELECT_NOTE = "Opponents show up once the match loads.";
-
-async function loadSnapshot(client: RiotClient, puuid: string) {
-  const [history, seasons, seasonsById] = await Promise.all([
-    client.getRankedHistory(puuid),
-    client.getSeasons(puuid),
-    fetchSeasonsById(),
-  ]);
-  const startOf = (seasonId: string) => Date.parse(seasonsById.get(seasonId)?.startTime ?? "") || 0;
-  const currentAct = [...seasons].sort((left, right) => startOf(right.seasonId) - startOf(left.seasonId))[0];
-  const peakTier = Math.max(0, ...seasons.map((season) => season.actRankTier));
-  return { latest: history[0], form: history.slice(0, FORM_GAMES), currentAct, peakTier };
-}
-
-type Snapshot = Awaited<ReturnType<typeof loadSnapshot>>;
-
-const snapshotCache = new Map<string, Promise<Snapshot>>();
-
-function fetchSnapshot(client: RiotClient, puuid: string): Promise<Snapshot> {
-  const cached = snapshotCache.get(puuid);
-  if (cached) return cached;
-  const pending = loadSnapshot(client, puuid);
-  snapshotCache.set(puuid, pending);
-  pending.catch(() => snapshotCache.delete(puuid));
-  return pending;
-}
 
 const ROUNDS_PER_HALF = 12;
 const REGULATION_ROUNDS = 2 * ROUNDS_PER_HALF;
@@ -53,6 +32,11 @@ function useRoundScore(data: LiveMatchData): { score: RoundScore | null; teamId:
   const teamId = data.match.players.find((player) => player.puuid === client.puuid)?.teamId;
   if (data.match.phase !== "ingame" || !teamId) return { score: null, teamId, isMissing: false };
   return { score: score.data ?? null, teamId, isMissing: !score.data && !score.isLoading };
+}
+
+function readLiveSmurf(player: LivePlayer, snapshot: Snapshot | null | undefined): SmurfRead | null {
+  if (!snapshot || player.isNameHidden) return null;
+  return readSmurfSigns({ ...snapshot, accountLevel: player.accountLevel });
 }
 
 function useHints(data: LiveMatchData) {
@@ -74,7 +58,8 @@ function useHints(data: LiveMatchData) {
       isAlly: player.isAlly,
       tier: snapshots[index].latest?.tierAfter ?? 0,
       peakTier: snapshots[index].peakTier,
-      recentWins: snapshots[index].form.filter((game) => game.rankedRatingEarned > 0).length,
+      smurf: readLiveSmurf(player, snapshots[index]),
+      recentWins: snapshots[index].history.slice(0, FORM_GAMES).filter((game) => game.rankedRatingEarned > 0).length,
     }));
     return buildHints({
       mapId: match.mapId,
@@ -126,7 +111,8 @@ function byRank(left: LobbyPlayer, right: LobbyPlayer): number {
 function PlayerStats({ snapshot }: { snapshot: LobbyPlayer["snapshot"] }) {
   if (snapshot === undefined) return <span className="skeleton skeleton-inline" />;
   if (snapshot === null) return <span className="muted">No stats</span>;
-  const { latest, form, currentAct, peakTier } = snapshot;
+  const { latest, history, currentAct, peakTier } = snapshot;
+  const form = history.slice(0, FORM_GAMES);
   const tier = latest?.tierAfter ?? 0;
   return (
     <>
@@ -166,12 +152,16 @@ function PlayerRow({ entry }: { entry: LobbyPlayer }) {
   const { player, agent, name, snapshot, isYou } = entry;
   const classes = ["live-player", isYou && "is-you", !player.isAgentLocked && "is-picking"].filter(Boolean).join(" ");
   const agentName = agent?.displayName ?? "Picking";
+  const smurf = isYou ? null : readLiveSmurf(player, snapshot);
   return (
     <button className={classes} onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}>
       <span className="live-agent">{agent && <img src={agent.displayIconSmall} alt="" />}</span>
       <span className="live-name" data-tip={name ? `${name.gameName}#${name.tagLine}` : undefined}>
         <span>{name?.gameName ?? agentName}</span>
-        <small>{name ? agentName : "Name hidden"}</small>
+        <small>
+          {name ? agentName : "Name hidden"}
+          {smurf && <SmurfTag read={smurf} />}
+        </small>
       </span>
       <PlayerStats snapshot={snapshot} />
     </button>

@@ -11,6 +11,7 @@ import {
   fetchPlayerCard,
   fetchQueueNames,
 } from "../riot/content";
+import type { SmurfRead } from "../riot/smurf";
 import type { LevelBorder } from "../riot/content";
 import { ALL_MODES } from "../riot/modes";
 import type { ModeCount } from "../riot/modes";
@@ -152,6 +153,15 @@ export function RankName({ tier }: { tier: number }) {
   const tiers = useAsync(fetchCompetitiveTiers, []);
   const rank = tiers.data?.get(tier);
   return <span className="rank-name">{rank ? formatTitleCase(rank.tierName) : "Unrated"}</span>;
+}
+
+export function SmurfTag({ read }: { read: SmurfRead }) {
+  const isSmurf = read.label === "smurf?";
+  return (
+    <span className={isSmurf ? "smurf-tag is-smurf" : "smurf-tag"} data-tip={`${isSmurf ? "May be a smurf" : "Plays above their rank"}: ${read.reasons}`}>
+      {read.label}
+    </span>
+  );
 }
 
 export function CurrencyAmount({ currencyId, amount }: { currencyId: string; amount: string }) {

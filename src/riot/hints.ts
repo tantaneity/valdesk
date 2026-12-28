@@ -1,5 +1,6 @@
 import type { MatchRow } from "./types";
 import { formatPercent } from "../format";
+import type { SmurfRead } from "./smurf";
 
 const MIN_AGENT_GAMES = 3;
 const MIN_MAP_GAMES = 5;
@@ -8,7 +9,7 @@ const STRONG_WIN_RATE = 0.58;
 const AGENT_UPGRADE_MARGIN = 0.15;
 const FIRST_DEATH_MARGIN = 1.3;
 const TIERS_PER_RANK = 3;
-const SMURF_TIER_GAP = 2 * TIERS_PER_RANK;
+const FALLEN_TIER_GAP = 2 * TIERS_PER_RANK;
 const HOT_STREAK_WINS = 4;
 
 export interface Hint {
@@ -21,6 +22,7 @@ export interface PlayerRead {
   isAlly: boolean;
   tier: number;
   peakTier: number;
+  smurf: SmurfRead | null;
   recentWins: number;
 }
 
@@ -105,7 +107,9 @@ function opponentHints({ players, rankName }: HintContext): Hint[] {
       hints.push({ tone: "good", text: "Your team outranks them. Take map control early and force their mistakes." });
   }
   for (const enemy of enemies) {
-    if (enemy.peakTier - enemy.tier >= SMURF_TIER_GAP && enemy.tier > 0)
+    if (enemy.smurf?.label === "smurf?")
+      hints.push({ tone: "warn", text: `${enemy.label} may be a smurf: ${enemy.smurf.reasons}.` });
+    if (enemy.peakTier - enemy.tier >= FALLEN_TIER_GAP && enemy.tier > 0)
       hints.push({
         tone: "warn",
         text: `${enemy.label} peaked ${rankName(enemy.peakTier)} and plays well under it. Expect them to win duels, don't take them alone.`,

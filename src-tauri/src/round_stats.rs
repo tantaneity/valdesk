@@ -41,6 +41,8 @@ pub(crate) struct RosterEntry {
     pub team_id: String,
     #[serde(default)]
     pub character_id: String,
+    #[serde(default)]
+    pub account_level: i64,
 }
 
 #[derive(Deserialize)]
@@ -213,9 +215,10 @@ pub struct RoundStats {
 
 #[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct PlayerKast {
+pub struct PlayerSummary {
     pub puuid: String,
     pub kast: f64,
+    pub account_level: i64,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -230,7 +233,7 @@ pub struct Duel {
 #[serde(rename_all = "camelCase")]
 pub struct MatchRounds {
     pub rounds: Vec<RoundFacts>,
-    pub kast: Vec<PlayerKast>,
+    pub players: Vec<PlayerSummary>,
     pub duels: Vec<Duel>,
 }
 
@@ -420,15 +423,16 @@ fn duels_for(details: &RoundDetails, puuid: &str) -> Vec<Duel> {
 
 pub fn match_rounds(details_json: &str, puuid: &str) -> Result<MatchRounds, String> {
     let details = parse(details_json)?;
-    let kast = details
+    let players = details
         .players
         .iter()
-        .map(|player| PlayerKast {
+        .map(|player| PlayerSummary {
             puuid: player.subject.clone(),
             kast: kast_share(&facts_for_player(&details, &player.subject)),
+            account_level: player.account_level,
         })
         .collect();
-    Ok(MatchRounds { rounds: facts_for_player(&details, puuid), duels: duels_for(&details, puuid), kast })
+    Ok(MatchRounds { rounds: facts_for_player(&details, puuid), duels: duels_for(&details, puuid), players })
 }
 
 fn tally<'a>(key: &str, rounds: impl Iterator<Item = &'a RoundFacts>) -> Tally {
@@ -542,7 +546,7 @@ mod tests {
             r#"{{
             "matchInfo": {{"matchId": "game", "mapId": "/Game/Maps/Ascent/Ascent"}},
             "players": [
-                {{"subject": "me", "teamId": "Blue"}}, {{"subject": "mate", "teamId": "Blue"}},
+                {{"subject": "me", "teamId": "Blue"}}, {{"subject": "mate", "teamId": "Blue", "accountLevel": 34}},
                 {{"subject": "foe1", "teamId": "Red"}}, {{"subject": "foe2", "teamId": "Red"}}, {{"subject": "foe3", "teamId": "Red"}}
             ],
             "roundResults": [
@@ -615,8 +619,8 @@ mod tests {
     #[test]
     fn should_give_every_player_a_kast_share_when_reading_match_rounds() {
         let rounds = match_rounds(&sample(), "me").unwrap();
-        let mate = rounds.kast.iter().find(|entry| entry.puuid == "mate").unwrap();
-        assert_eq!(mate.kast, 0.5);
+        let mate = rounds.players.iter().find(|entry| entry.puuid == "mate").unwrap();
+        assert_eq!((mate.kast, mate.account_level), (0.5, 34));
         assert_eq!(rounds.rounds.len(), 2);
     }
 

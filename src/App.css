@@ -3764,3 +3764,14 @@ img {
 .connect-dialog [role="status"] {
   min-height: 1.5em;
 }
+
+.smurf-tag {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.smurf-tag.is-smurf {
+  color: var(--accent);
+}

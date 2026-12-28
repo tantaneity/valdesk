@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
 import { ShareButton } from "../components/ShareButton";
-import { AsyncContent, Card, CountUp, Legend, QueueName, RankBadge, RankName, TabSections } from "../components/ui";
+import { AsyncContent, Card, CountUp, Legend, QueueName, RankBadge, RankName, SmurfTag, TabSections } from "../components/ui";
 import { STAT_TIPS } from "../constants";
 import { formatDecimal, formatMatchDate, formatPercent, formatQueue, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient } from "../hooks";
 import { fetchAgentsById, fetchMapsByUrl, fetchQueueNames } from "../riot/content";
 import type { Agent, GameMap } from "../riot/content";
-import type { Buy, Duel, MatchRow, PlayerName, RoundFacts } from "../riot/types";
+import { isNewAccount, readSmurfSigns } from "../riot/smurf";
+import type { SmurfRead } from "../riot/smurf";
+import { fetchSnapshot } from "../riot/snapshot";
+import type { Buy, Duel, MatchRow, PlayerName, PlayerSummary, RiotClient, RoundFacts } from "../riot/types";
 import type { ShareCard } from "../shareCard";
 import { EconomyChart } from "./EconomyChart";
 import { hasDamageData, isRoundBased, NOT_APPLICABLE, perRound, shotShare, StatCells } from "./MatchesView";
@@ -101,9 +104,17 @@ interface TeamTableProps {
   focusPuuid: string;
   ownPuuid: string;
   kastByPuuid: Map<string, number>;
+  smurfs: Map<string, SmurfRead>;
 }
 
-function PlayerCell({ agent, name, isOwn }: { agent: Agent | undefined; name: PlayerName | undefined; isOwn: boolean }) {
+interface PlayerCellProps {
+  agent: Agent | undefined;
+  name: PlayerName | undefined;
+  isOwn: boolean;
+  smurf?: SmurfRead;
+}
+
+function PlayerCell({ agent, name, isOwn, smurf }: PlayerCellProps) {
   return (
     <span className="agent-cell">
       {agent && <img src={agent.displayIconSmall} alt={agent.displayName} data-tip={agent.displayName} />}
@@ -112,6 +123,7 @@ function PlayerCell({ agent, name, isOwn }: { agent: Agent | undefined; name: Pl
         {name?.tagLine && <span className="tag">#{name.tagLine}</span>}
       </span>
       {isOwn && <span className="you-tag">you</span>}
+      {smurf && <SmurfTag read={smurf} />}
     </span>
   );
 }
@@ -165,7 +177,7 @@ function teamLabel(players: MatchRow[], focusPuuid: string, ownPuuid: string): s
   return focusPuuid === ownPuuid ? "Your team" : "Their team";
 }
 
-function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuuid }: TeamTableProps) {
+function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuuid, smurfs }: TeamTableProps) {
   const navigator = useNavigator();
   const [first] = players;
   return (
@@ -200,7 +212,7 @@ function TeamTable({ players, names, agentsById, focusPuuid, ownPuuid, kastByPuu
                 onClick={() => navigator.open({ kind: "player", puuid: player.puuid })}
               >
                 <td>
-                  <PlayerCell agent={agent} name={name} isOwn={player.puuid === ownPuuid} />
+                  <PlayerCell agent={agent} name={name} isOwn={player.puuid === ownPuuid} smurf={smurfs.get(player.puuid)} />
                 </td>
                 <td>
                   <span className="agent-cell">
@@ -314,6 +326,18 @@ function splitTeams(players: MatchRow[], focusPuuid: string): MatchRow[][] {
   return [...teams.values()].sort((left) => (left[0].teamId === focusTeam ? -1 : 1));
 }
 
+async function findSmurfs(client: RiotClient, players: PlayerSummary[]): Promise<Map<string, SmurfRead>> {
+  const newAccounts = players.filter((player) => isNewAccount(player.accountLevel) && player.puuid !== client.puuid);
+  const snapshots = await Promise.allSettled(newAccounts.map((player) => fetchSnapshot(client, player.puuid)));
+  return new Map(
+    newAccounts.flatMap(({ puuid, accountLevel }, index) => {
+      const snapshot = snapshots[index];
+      const read = snapshot.status === "fulfilled" ? readSmurfSigns({ ...snapshot.value, accountLevel }) : null;
+      return read ? [[puuid, read] as const] : [];
+    }),
+  );
+}
+
 export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid: string }) {
   const client = useRiotClient();
   const scoreboard = useAsync(async () => {
@@ -329,6 +353,8 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
     ]);
     return [players, mapsByUrl, agentsById, names, rounds] as const;
   }, [client, matchId, focusPuuid]);
+  const summaries = scoreboard.data?.[4]?.players;
+  const smurfs = useAsync(() => findSmurfs(client, summaries ?? []), [client, summaries]);
 
   return (
     <AsyncContent state={scoreboard} skeletonRows={10}>
@@ -336,7 +362,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
         if (players.length === 0 || !rounds) return <p className="empty-note">This match is not in the database yet.</p>;
         const [first] = players;
         const kastByPuuid = new Map(
-          first.roundsPlayed > 1 ? rounds.kast.map((entry) => [entry.puuid, entry.kast] as const) : [],
+          first.roundsPlayed > 1 ? rounds.players.map((entry) => [entry.puuid, entry.kast] as const) : [],
         );
         const focus = players.find((player) => player.puuid === focusPuuid) ?? first;
         const hasRounds = first.roundsPlayed > 1;
@@ -381,6 +407,7 @@ export function MatchView({ matchId, focusPuuid }: { matchId: string; focusPuuid
                     focusPuuid={focusPuuid}
                     ownPuuid={client.puuid}
                     kastByPuuid={kastByPuuid}
+                    smurfs={smurfs.data ?? new Map()}
                   />
                 ));
               }}

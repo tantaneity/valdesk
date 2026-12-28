@@ -49,7 +49,7 @@ const SKIN_PICK_STRIDE = 37;
 const CARD_PICK_STRIDE = 53;
 const HOURS_UNTIL_RESET = 13.4;
 const SECONDS_PER_HOUR = 3600;
-const RR_DELTAS = [21, -14, 18, 24, -9, 16, -19, 22, 13, -11];
+const RR_DELTAS = [21, -17, 18, 24, -16, 16, -19, 22, 17, -20];
 const IMMORTAL_3_TIER = 26;
 const RADIANT_TIER = 27;
 const DEMO_LOBBY_TIER_OFFSETS = [0, -1, 1, -2, 0, 1, -1, 0, -2, -1];
@@ -57,6 +57,12 @@ const DEMO_LOBBY_RR_SPREAD = 37;
 const DEMO_RADIANT_BASE_RR = 450;
 const DEMO_LOBBY_GAMES_SPREAD = 29;
 const DEMO_LOBBY_WIN_RATE_SHIFTS = [0, -0.04, 0.02, 0.04, -0.02, 0, 0.02, -0.04, 0.04, -0.02];
+const DEMO_SMURF_PLAYER = 6;
+const DEMO_UNDERRANKED_PLAYER = 3;
+const DEMO_STRONG_PLAYER_RR_BONUS = 4;
+const DEMO_SMURF_LEVEL = 34;
+const DEMO_LOWEST_LEVEL = 87;
+const DEMO_LEVEL_STEP = 41;
 const DEMO_LOBBY_PLAYER_PATTERN = /^demo-player-(\d+)$/;
 const RR_PER_TIER = 100;
 const STARTING_RR = 47;
@@ -217,6 +223,10 @@ function demoLobbyIndex(puuid?: string): number {
   return Number(puuid?.match(DEMO_LOBBY_PLAYER_PATTERN)?.[1] ?? 0);
 }
 
+function demoAccountLevel(lobbyIndex: number): number {
+  return lobbyIndex === DEMO_SMURF_PLAYER ? DEMO_SMURF_LEVEL : DEMO_LOWEST_LEVEL + lobbyIndex * DEMO_LEVEL_STEP;
+}
+
 function demoTierOffset(lobbyIndex: number): number {
   return DEMO_LOBBY_TIER_OFFSETS[lobbyIndex % DEMO_LOBBY_TIER_OFFSETS.length];
 }
@@ -225,7 +235,9 @@ function buildRankedHistory(mapUrls: string[], lobbyIndex = 0): RankedUpdate[] {
   let tier = Math.min(IMMORTAL_3_TIER + demoTierOffset(lobbyIndex), RADIANT_TIER);
   let rankedRating = (STARTING_RR + lobbyIndex * DEMO_LOBBY_RR_SPREAD) % RR_PER_TIER;
   const now = Date.now();
-  const deltas = RR_DELTAS.map((_, index) => RR_DELTAS[(index + lobbyIndex) % RR_DELTAS.length]);
+  const isStrong = lobbyIndex === DEMO_SMURF_PLAYER || lobbyIndex === DEMO_UNDERRANKED_PLAYER;
+  const bonus = isStrong ? DEMO_STRONG_PLAYER_RR_BONUS : 0;
+  const deltas = RR_DELTAS.map((_, index) => RR_DELTAS[(index + lobbyIndex) % RR_DELTAS.length] + bonus);
   return deltas.map((rankedRatingEarned, index) => {
     const update: RankedUpdate = {
       matchId: `demo-match-${index}`,
@@ -441,6 +453,7 @@ export class MockRiotClient implements RiotClient {
           agentId: agents[(index * 3) % agents.length].uuid.toLowerCase(),
           isAgentLocked: true,
           isNameHidden: index === DEMO_HIDDEN_PLAYER,
+          accountLevel: demoAccountLevel(index),
         };
       }),
     };
@@ -610,7 +623,11 @@ export class MockRiotClient implements RiotClient {
     const opponents = players.filter((player) => player.teamId !== match.teamId);
     return {
       rounds,
-      kast: players.map((player, index) => ({ puuid: player.puuid, kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP })),
+      players: players.map((player, index) => ({
+        puuid: player.puuid,
+        kast: DEMO_TOP_KAST - index * DEMO_KAST_STEP,
+        accountLevel: demoAccountLevel(demoLobbyIndex(player.puuid)),
+      })),
       duels: opponents.map((player, index) => ({ opponent: player.puuid, kills: 6 - index, deaths: 2 + (index % 3) })),
     };
   }

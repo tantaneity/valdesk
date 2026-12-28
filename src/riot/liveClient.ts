@@ -131,6 +131,12 @@ interface RawPlayerMmr {
 
 interface RawLiveIdentity {
   Incognito?: boolean;
+  AccountLevel?: number;
+  HideAccountLevel?: boolean;
+}
+
+function visibleLevel(identity: RawLiveIdentity): number | null {
+  return identity.HideAccountLevel ? null : (identity.AccountLevel ?? null);
 }
 
 interface RawPregameMatch {
@@ -384,6 +390,7 @@ class LiveRiotClient implements RiotClient {
           agentId: player.CharacterID.toLowerCase() || null,
           isAgentLocked: true,
           isNameHidden: player.PlayerIdentity.Incognito ?? false,
+          accountLevel: visibleLevel(player.PlayerIdentity),
         })),
       };
     }
@@ -401,6 +408,7 @@ class LiveRiotClient implements RiotClient {
         agentId: player.CharacterID.toLowerCase() || null,
         isAgentLocked: player.CharacterSelectionState === LOCKED_SELECTION,
         isNameHidden: player.PlayerIdentity.Incognito ?? false,
+        accountLevel: visibleLevel(player.PlayerIdentity),
       })),
     };
   }

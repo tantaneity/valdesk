@@ -48,6 +48,7 @@ export interface LivePlayer {
   agentId: string | null;
   isAgentLocked: boolean;
   isNameHidden: boolean;
+  accountLevel: number | null;
 }
 
 export interface LiveMatch {
@@ -311,6 +312,12 @@ export interface RoundStats {
   matchKast: MatchKast[];
 }
 
+export interface PlayerSummary {
+  puuid: string;
+  kast: number;
+  accountLevel: number;
+}
+
 export interface MatchKast {
   matchId: string;
   rounds: number;
@@ -330,7 +337,7 @@ export interface Duel {
 
 export interface MatchRounds {
   rounds: RoundFacts[];
-  kast: { puuid: string; kast: number }[];
+  players: PlayerSummary[];
   duels: Duel[];
 }
 
