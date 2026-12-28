@@ -4553,6 +4553,7 @@ dependencies = [
 name = "valdesk"
 version = "0.1.15"
 dependencies = [
+ "dirs",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",

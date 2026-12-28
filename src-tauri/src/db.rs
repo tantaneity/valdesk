@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::match_details::{MatchInfo, PlayerLine};
@@ -165,6 +165,21 @@ impl Database {
         Ok(Self { connection })
     }
 
+    pub fn open_read_only(path: &Path) -> Result<Self, String> {
+        let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(sql_error)?;
+        Ok(Self { connection })
+    }
+
+    pub fn local_time(&self, millis: i64) -> Result<String, String> {
+        self.connection
+            .query_row(
+                "SELECT strftime('%Y-%m-%d %H:%M', ?1 / 1000, 'unixepoch', 'localtime')",
+                params![millis],
+                |row| row.get(0),
+            )
+            .map_err(sql_error)
+    }
+
     pub fn known_match_ids(&self) -> Result<HashSet<String>, String> {
         let mut statement = self.connection.prepare("SELECT match_id FROM matches").map_err(sql_error)?;
         let ids = statement
@@ -326,6 +341,13 @@ impl Database {
 
     pub fn list_matches(&self, puuid: &str, limit: i64) -> Result<Vec<MatchRow>, String> {
         self.query_match_rows("WHERE p.puuid = ?1 ORDER BY m.started_at DESC LIMIT ?2", params![puuid, limit])
+    }
+
+    pub fn list_queue_matches(&self, puuid: &str, queue_id: &str, limit: i64) -> Result<Vec<MatchRow>, String> {
+        self.query_match_rows(
+            "WHERE p.puuid = ?1 AND m.queue_id = ?2 ORDER BY m.started_at DESC LIMIT ?3",
+            params![puuid, queue_id, limit],
+        )
     }
 
     pub fn scoreboard(&self, match_id: &str) -> Result<Vec<MatchRow>, String> {

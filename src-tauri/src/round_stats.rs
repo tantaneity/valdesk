@@ -14,34 +14,38 @@ const CLUTCH_SIZES: [i64; 5] = [1, 2, 3, 4, 5];
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
-struct MatchInfoRef {
+pub(crate) struct MatchInfoRef {
     #[serde(default)]
-    match_id: String,
-    map_id: String,
+    pub match_id: String,
+    pub map_id: String,
+    #[serde(default)]
+    pub game_start_millis: i64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RoundDetails {
+pub(crate) struct RoundDetails {
     #[serde(default)]
-    match_info: MatchInfoRef,
-    players: Vec<RosterEntry>,
+    pub match_info: MatchInfoRef,
+    pub players: Vec<RosterEntry>,
     #[serde(default)]
     round_results: Vec<RoundOutcome>,
     #[serde(default)]
-    kills: Vec<KillEvent>,
+    pub kills: Vec<KillEvent>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RosterEntry {
-    subject: String,
-    team_id: String,
+pub(crate) struct RosterEntry {
+    pub subject: String,
+    pub team_id: String,
+    #[serde(default)]
+    pub character_id: String,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RoundOutcome {
+pub(crate) struct RoundOutcome {
     round_num: i64,
     winning_team: String,
     #[serde(default)]
@@ -56,7 +60,7 @@ struct RoundOutcome {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct PlayerEconomy {
+pub(crate) struct PlayerEconomy {
     subject: String,
     #[serde(default)]
     loadout_value: i64,
@@ -66,25 +70,41 @@ struct PlayerEconomy {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct KillEvent {
-    round: i64,
-    round_time: i64,
-    killer: String,
-    victim: String,
+pub(crate) struct KillEvent {
+    pub round: i64,
+    pub round_time: i64,
+    pub killer: String,
+    pub victim: String,
     #[serde(default)]
     assistants: Vec<String>,
     finishing_damage: FinishingDamage,
+    #[serde(default)]
+    pub victim_location: Point,
+    #[serde(default)]
+    pub player_locations: Vec<PlayerLocation>,
+}
+
+#[derive(Deserialize, Default, Clone, Copy)]
+pub(crate) struct Point {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PlayerLocation {
+    pub subject: String,
+    pub location: Point,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct FinishingDamage {
+pub(crate) struct FinishingDamage {
     damage_type: String,
     #[serde(default)]
     damage_item: String,
 }
 
-#[derive(Serialize, Debug, Clone, Copy, PartialEq)]
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[serde(rename_all = "camelCase")]
 pub enum Side {
     Attack,
@@ -226,7 +246,7 @@ impl RoundContext<'_> {
     }
 }
 
-fn parse(details_json: &str) -> Result<RoundDetails, String> {
+pub(crate) fn parse(details_json: &str) -> Result<RoundDetails, String> {
     serde_json::from_str(details_json).map_err(|error| format!("Unreadable match details: {error}"))
 }
 
@@ -312,7 +332,7 @@ fn was_traded(kills: &[&KillEvent], context: &RoundContext) -> bool {
     })
 }
 
-fn kill_item(kill: &KillEvent) -> String {
+pub(crate) fn kill_item(kill: &KillEvent) -> String {
     if kill.finishing_damage.damage_type == WEAPON_DAMAGE && !kill.finishing_damage.damage_item.is_empty() {
         kill.finishing_damage.damage_item.to_lowercase()
     } else {
@@ -350,7 +370,7 @@ fn facts_for_round(round: &RoundOutcome, all_kills: &[KillEvent], context: &Roun
     }
 }
 
-fn facts_for_player(details: &RoundDetails, puuid: &str) -> Vec<RoundFacts> {
+pub(crate) fn facts_for_player(details: &RoundDetails, puuid: &str) -> Vec<RoundFacts> {
     let teams: HashMap<&str, &str> =
         details.players.iter().map(|player| (player.subject.as_str(), player.team_id.as_str())).collect();
     let Some(my_team) = teams.get(puuid) else {

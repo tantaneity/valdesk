@@ -27,6 +27,13 @@ impl Database {
         parse_profile(text.flatten())
     }
 
+    pub fn latest_account(&self) -> Result<Option<String>, String> {
+        self.connection
+            .query_row("SELECT puuid FROM accounts ORDER BY last_used_at DESC LIMIT 1", [], |row| row.get(0))
+            .optional()
+            .map_err(sql_error)
+    }
+
     pub fn latest_login_profile(&self) -> Result<Option<LoginProfile>, String> {
         let text = self
             .connection

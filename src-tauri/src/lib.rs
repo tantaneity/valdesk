@@ -1,7 +1,10 @@
 mod accounts;
 mod analytics;
 mod db;
+mod game_content;
+mod habits;
 mod match_details;
+mod mcp;
 mod riot;
 mod round_stats;
 mod sync;
@@ -31,6 +34,7 @@ const POISONED_DATABASE: &str = "database lock poisoned";
 const POISONED_PROFILE: &str = "login profile lock poisoned";
 const ACCOUNT_NOT_AVAILABLE: &str = "sign in to this account or open it in Riot Client";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
+const CONTENT_FILE: &str = "game-content.json";
 const MAX_PLAYER_MATCH_COUNT: usize = 100;
 const TEAMMATE_MIN_GAMES: i64 = 3;
 
@@ -313,6 +317,15 @@ async fn save_picture(app: AppHandle, request: tauri::ipc::Request<'_>) -> Resul
     tauri_plugin_opener::reveal_item_in_dir(&path).map_err(|error| error.to_string())
 }
 
+fn app_context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
+pub fn run_mcp() -> Result<(), String> {
+    let folder = dirs::data_dir().ok_or("no app data folder")?.join(&app_context().config().identifier);
+    mcp::serve(&folder.join(DATABASE_FILE), &folder.join(CONTENT_FILE))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -350,6 +363,6 @@ pub fn run() {
             get_own_presence,
             save_picture
         ])
-        .run(tauri::generate_context!())
+        .run(app_context())
         .expect("error while running tauri application");
 }

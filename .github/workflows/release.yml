@@ -40,3 +40,9 @@ jobs:
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+      - name: Check that the built app answers MCP clients
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          echo '{"jsonrpc":"2.0","id":1,"method":"server/discover"}' | ./src-tauri/target/release/valdesk.exe --mcp | tee answer.json
+          grep -q supportedVersions answer.json
