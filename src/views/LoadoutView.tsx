@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { useEquippedPreset } from "../autoLoadout";
 import { AsyncContent, Card, PlayerCardArt, resetTilt, tierStyle, tiltTowardPointer } from "../components/ui";
 import { formatMatchDate, formatRelative } from "../format";
 import { useAsync, useRiotClient } from "../hooks";
+import { useLoadoutDrafts } from "../loadoutDrafts";
 import { ITEM_TYPE, SPRAY_SLOTS } from "../constants";
 import { fetchAgents, fetchBuddies, fetchContentTiers, fetchPlayerCards, fetchPlayerTitles, fetchSprays, fetchWeapons } from "../riot/content";
 import type { Agent, Buddy, PlayerCard, PlayerTitle, Skin, Spray, Weapon } from "../riot/content";
@@ -31,6 +33,7 @@ import type { LoadoutPreset } from "../riot/loadout";
 import { rememberLoadout } from "../riot/loadoutHistory";
 import type { EquippedLoadout } from "../riot/loadoutHistory";
 import type { GunLoadout, Inventory, Loadout } from "../riot/types";
+import { describeWardrobe, draftToPreset } from "../riot/wardrobe";
 
 const CATEGORY_ORDER = ["Sidearm", "SMG", "Shotgun", "Rifle", "Sniper", "Heavy", "Melee"];
 const CATEGORY_LABELS: Record<string, string> = {
@@ -422,7 +425,44 @@ function MainGuns({ loadout, weapons }: { loadout: Loadout; weapons: Map<string,
   );
 }
 
+interface DraftRowsProps {
+  drafts: LoadoutPreset[];
+  agents: Agent[];
+  weapons: Map<string, Weapon>;
+  onSave: (draft: LoadoutPreset) => void;
+  onEdit: (draft: LoadoutPreset) => void;
+  onDelete: (id: string) => void;
+}
+
+function DraftRows({ drafts, agents, weapons, onSave, onEdit, onDelete }: DraftRowsProps) {
+  const agentsById = new Map(agents.map((agent) => [agent.uuid.toLowerCase(), agent]));
+  return drafts.map((draft) => (
+    <div key={draft.id} className="preset-row">
+      <div>
+        <strong>{draft.name}</strong>
+        <div className="muted">draft from Claude, {formatRelative(draft.savedAt)}</div>
+      </div>
+      <span className="preset-agents">
+        <PresetAgents preset={draft} agentsById={agentsById} />
+      </span>
+      <button className="button primary" onClick={() => onSave(draft)}>
+        Save
+      </button>
+      <span className="preset-actions">
+        <button className="text-button" onClick={() => onEdit(draft)}>
+          Edit
+        </button>
+        <button className="text-button" onClick={() => onDelete(draft.id)}>
+          Delete
+        </button>
+      </span>
+      <MainGuns loadout={draft.loadout} weapons={weapons} />
+    </div>
+  ));
+}
+
 interface PresetsCardProps {
+  drafts: ReactNode;
   presets: LoadoutPreset[];
   agents: Agent[];
   weapons: Map<string, Weapon>;
@@ -450,7 +490,7 @@ function PresetAgents({ preset, agentsById }: { preset: LoadoutPreset; agentsByI
   );
 }
 
-function PresetsCard({ presets, agents, weapons, onCreate, onEdit, onEquip, onDelete, onRandomize }: PresetsCardProps) {
+function PresetsCard({ drafts, presets, agents, weapons, onCreate, onEdit, onEquip, onDelete, onRandomize }: PresetsCardProps) {
   const { puuid } = useRiotClient();
   const [isAutoOn, setIsAutoOn] = useState(() => isAutoEquipOn(puuid));
   const agentsById = new Map(agents.map((agent) => [agent.uuid.toLowerCase(), agent]));
@@ -473,7 +513,8 @@ function PresetsCard({ presets, agents, weapons, onCreate, onEdit, onEquip, onDe
         </span>
       }
     >
-      {presets.length === 0 && (
+      {drafts}
+      {presets.length === 0 && !drafts && (
         <p className="empty-note">Make a preset, pick agents for it, and it goes on by itself when you lock one of them.</p>
       )}
       {presets.some(isAutoPreset) && (
@@ -592,6 +633,7 @@ function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: Loa
   const client = useRiotClient();
   const { loadout: savedLoadout, history, isSaving, error, save } = useLoadoutSaver(initial);
   const [presets, setPresets] = useState<LoadoutPreset[]>(() => readPresets(client.puuid));
+  const { drafts: claudeDrafts, removeDraft } = useLoadoutDrafts();
   const [undoTarget, setUndoTarget] = useState<Loadout | null>(null);
   const loadout = draft?.loadout ?? savedLoadout;
   const [drawer, setDrawer] = useState<Drawer | null>(null);
@@ -641,10 +683,16 @@ function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: Loa
     .map((agent) => agent.displayName);
   const fallbackPresetName =
     pickedAgentNames.join(", ") || (draft?.preset?.isForAllAgents ? "All agents" : `Preset ${presets.length + 1}`);
+  const deleteClaudeDraft = (id: string) =>
+    removeDraft(id).catch((reason: unknown) => console.error("loadout draft was not deleted", reason));
+  const keepPreset = (preset: LoadoutPreset) => {
+    updatePresets(savePreset(presets, preset));
+    if (claudeDrafts.some((waiting) => waiting.id === preset.id)) deleteClaudeDraft(preset.id);
+  };
   const storePreset = () => {
     if (!draft?.preset) return;
     const name = draft.preset.name.trim() || fallbackPresetName;
-    updatePresets(savePreset(presets, { ...draft.preset, name, savedAt: Date.now(), loadout: draft.loadout }));
+    keepPreset({ ...draft.preset, name, savedAt: Date.now(), loadout: draft.loadout });
     openPreset(null);
   };
   const titlesById = new Map(catalog.titles.map((title) => [title.uuid, title]));
@@ -743,6 +791,18 @@ function LoadoutEditor({ initial, catalog, draft, onDraftChange: setDraft }: Loa
           />
         ) : (
           <PresetsCard
+            drafts={
+              claudeDrafts.length > 0 && (
+                <DraftRows
+                  drafts={claudeDrafts.map((waiting) => draftToPreset(waiting, savedLoadout, catalog.weapons, catalog.inventory))}
+                  agents={catalog.agents}
+                  weapons={catalog.weapons}
+                  onSave={(preset) => keepPreset({ ...preset, savedAt: Date.now() })}
+                  onEdit={editPreset}
+                  onDelete={deleteClaudeDraft}
+                />
+              )
+            }
             presets={presets}
             agents={catalog.agents}
             weapons={catalog.weapons}
@@ -820,6 +880,9 @@ export function LoadoutView() {
       fetchSprays(),
       fetchAgents(),
     ]);
+    client
+      .shareWardrobe(describeWardrobe(weapons, inventory))
+      .catch((reason: unknown) => console.error("owned skins were not saved for Claude", reason));
     const catalog: Catalog = {
       weapons: new Map(weapons.map((weapon) => [weapon.uuid, weapon])),
       buddiesByLevel: buddyByLevel(buddies),

@@ -27,6 +27,7 @@ const ICON_PATHS = {
   matches: "M5 6h14M5 12h14M5 18h9",
   stats: "M5 20v-8M12 20V4M19 20v-11",
   loadout: "M12 3v5M12 16v5M3 12h5M16 12h5M12 12h.01",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4",
   store: "M5 8h14l-1.2 12H6.2zM9 8a3 3 0 0 1 6 0",
 } as const;
 

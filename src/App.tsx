@@ -1,29 +1,27 @@
-import { isTauri } from "@tauri-apps/api/core";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import type { ReactNode } from "react";
 
 import "./App.css";
+import { AppUpdateContext, useUpdateChecker } from "./appUpdate";
 import { EquippedPresetContext, useAutoLoadout, useEquippedPreset } from "./autoLoadout";
 import { AccountMenu } from "./components/AccountMenu";
-import { ConnectAi } from "./components/ConnectAi";
 import { PlayerSearch } from "./components/PlayerSearch";
 import { Icon, RankBadge, RankName, TooltipLayer } from "./components/ui";
-import { UpdateNotice } from "./components/UpdateNotice";
 import { connect } from "./connection";
 import type { Connection } from "./connection";
-import { SUPPORT_URL } from "./constants";
 import {
   NavigatorContext,
   RiotClientContext,
   SyncContext,
+  describeSync,
   useAsync,
   useMatchSync,
   useRiotClient,
   useSync,
 } from "./hooks";
 import type { Detail } from "./hooks";
+import { LoadoutDraftsContext, useDraftWatcher } from "./loadoutDrafts";
 import { fetchCompetitiveTiers } from "./riot/content";
 import { LiveView } from "./views/LiveView";
 import { LoadoutView } from "./views/LoadoutView";
@@ -31,6 +29,7 @@ import { MatchesView } from "./views/MatchesView";
 import { MatchView } from "./views/MatchView";
 import { PlayerView } from "./views/PlayerView";
 import { ProfileView } from "./views/ProfileView";
+import { SettingsView } from "./views/SettingsView";
 import { StatsView } from "./views/StatsView";
 import { StoreView } from "./views/StoreView";
 
@@ -41,6 +40,7 @@ const ROUTES = [
   { id: "stats", label: "Stats", view: StatsView },
   { id: "loadout", label: "Loadout", view: LoadoutView },
   { id: "store", label: "Store", view: StoreView },
+  { id: "settings", label: "Settings", view: SettingsView },
 ] as const satisfies readonly { id: string; label: string; view: () => ReactNode }[];
 
 type RouteId = (typeof ROUTES)[number]["id"];
@@ -158,45 +158,21 @@ function Splash({ isDone }: { isDone: boolean }) {
   );
 }
 
-async function openSupportPage() {
-  if (isTauri()) {
-    await openUrl(SUPPORT_URL);
-    return;
-  }
-  window.open(SUPPORT_URL, "_blank", "noopener");
-}
-
 function StatusBar() {
   const sync = useSync();
   const equipped = useEquippedPreset();
   const percent = sync.progress && sync.progress.total > 0 ? (sync.progress.done / sync.progress.total) * 100 : 0;
-  let message = "Matches up to date";
-  if (sync.isSyncing) {
-    message = sync.progress ? `Syncing matches ${sync.progress.done} / ${sync.progress.total}` : "Checking match history";
-  } else if (sync.error) {
-    message = `Sync failed: ${sync.error}`;
-  } else if (sync.report && sync.report.newMatches > 0) {
-    message = `Saved ${sync.report.newMatches} new matches`;
-  }
+  const hasSyncStatus = sync.isSyncing || sync.error !== null;
+  if (!hasSyncStatus && !equipped) return null;
   return (
     <footer className="statusbar">
-      <span>{message}</span>
+      {hasSyncStatus && <span>{describeSync(sync)}</span>}
       {equipped && <span>Equipped “{equipped.presetName}” for this match</span>}
-      <UpdateNotice />
       {sync.isSyncing && (
         <div className="sync-track">
           <span style={{ width: `${percent}%` }} />
         </div>
       )}
-      <span className="card-actions">
-        <ConnectAi />
-        <button className="text-button" onClick={openSupportPage}>
-          Support on Ko-fi
-        </button>
-        <button className="text-button" disabled={sync.isSyncing} onClick={sync.startSync}>
-          Sync now
-        </button>
-      </span>
     </footer>
   );
 }
@@ -214,6 +190,13 @@ export default function App() {
   };
   const sync = useMatchSync(connection?.client ?? null);
   const equippedPreset = useAutoLoadout(connection?.client ?? null);
+  const appUpdate = useUpdateChecker();
+  const loadoutDrafts = useDraftWatcher(connection?.client ?? null);
+  const draftCount = loadoutDrafts.drafts.length;
+  const routeNews: Partial<Record<RouteId, string>> = {
+    loadout: draftCount > 0 ? `${draftCount} ${draftCount === 1 ? "draft" : "drafts"}` : undefined,
+    settings: appUpdate.availableVersion ? "update" : undefined,
+  };
   const changeConnection = (next: Connection) => {
     setConnection(next);
     setDetails([]);
@@ -243,6 +226,8 @@ export default function App() {
       <SyncContext.Provider value={sync}>
         <NavigatorContext.Provider value={navigator}>
         <EquippedPresetContext.Provider value={equippedPreset}>
+        <AppUpdateContext.Provider value={appUpdate}>
+        <LoadoutDraftsContext.Provider value={loadoutDrafts}>
         <div className="app">
           <Splash isDone={connection !== null && isAccentReady} />
           <TooltipLayer />
@@ -268,6 +253,7 @@ export default function App() {
                 >
                   <Icon name={candidate.id} />
                   {candidate.label}
+                  {routeNews[candidate.id] && <span className="nav-news">{routeNews[candidate.id]}</span>}
                 </button>
               ))}
             </nav>
@@ -299,6 +285,8 @@ export default function App() {
               ))}
           </main>
         </div>
+        </LoadoutDraftsContext.Provider>
+        </AppUpdateContext.Provider>
         </EquippedPresetContext.Provider>
         </NavigatorContext.Provider>
       </SyncContext.Provider>

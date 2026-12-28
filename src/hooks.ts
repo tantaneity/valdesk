@@ -46,7 +46,7 @@ export function useAsync<T>(load: () => Promise<T>, dependencies: unknown[]): As
   return { data, error, isLoading, hasResult, reload };
 }
 
-function useRequiredContext<T>(context: Context<T | null>, name: string): T {
+export function useRequiredContext<T>(context: Context<T | null>, name: string): T {
   const value = useContext(context);
   if (!value) {
     throw new Error(`${name} must be provided above this component`);
@@ -105,6 +105,12 @@ export function useMatchSync(client: RiotClient | null): SyncState {
   }, [client, syncRequest]);
 
   return { isSyncing, progress, report, error, dataVersion, startSync: () => setSyncRequest((count) => count + 1) };
+}
+
+export function describeSync({ isSyncing, progress, error, report }: SyncState): string {
+  if (isSyncing) return progress ? `Syncing matches ${progress.done} / ${progress.total}` : "Checking match history";
+  if (error) return `Sync failed: ${error}`;
+  return report && report.newMatches > 0 ? `Saved ${report.newMatches} new matches` : "Matches up to date";
 }
 
 export const SyncContext = createContext<SyncState | null>(null);

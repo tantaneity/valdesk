@@ -215,6 +215,26 @@ export interface RiotClient {
   getLoadout(): Promise<Loadout>;
   saveLoadout(loadout: Loadout): Promise<Loadout>;
   getInventory(): Promise<Inventory>;
+  shareWardrobe(wardrobe: Wardrobe): Promise<void>;
+  getLoadoutDrafts(): Promise<LoadoutDraft[]>;
+  removeLoadoutDraft(id: string): Promise<void>;
+}
+
+export interface Wardrobe {
+  weapons: {
+    weaponId: string;
+    name: string;
+    skins: { skinId: string; name: string; variants: { chromaId: string; name: string }[] }[];
+  }[];
+}
+
+export interface LoadoutDraft {
+  id: string;
+  createdAt: number;
+  name: string;
+  agentIds: string[];
+  isForAllAgents: boolean;
+  guns: { weaponId: string; skinId: string; chromaId: string }[];
 }
 
 export interface EquippedBuddy {

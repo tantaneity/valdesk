@@ -6,6 +6,7 @@ import type {
   GunLoadout,
   Inventory,
   Loadout,
+  LoadoutDraft,
   Insights,
   MatchRounds,
   RoundStats,
@@ -26,6 +27,7 @@ import type {
   SyncProgress,
   SyncReport,
   Wallet,
+  Wardrobe,
 } from "./types";
 
 type Service = "pd" | "glz" | "account";
@@ -530,6 +532,18 @@ class LiveRiotClient implements RiotClient {
       titles: itemIds(titles),
       sprays: itemIds(sprays),
     };
+  }
+
+  shareWardrobe(wardrobe: Wardrobe): Promise<void> {
+    return invoke("save_wardrobe", { puuid: this.puuid, wardrobe });
+  }
+
+  getLoadoutDrafts(): Promise<LoadoutDraft[]> {
+    return invoke<LoadoutDraft[]>("list_loadout_drafts", { puuid: this.puuid });
+  }
+
+  removeLoadoutDraft(id: string): Promise<void> {
+    return invoke("remove_loadout_draft", { puuid: this.puuid, id });
   }
 
   private loadoutPath(): string {

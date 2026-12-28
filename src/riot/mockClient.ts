@@ -11,10 +11,12 @@ import {
   fetchSprays,
   fetchWeapons,
 } from "./content";
+import { ownedSkins } from "./loadout";
 import type {
   Buy,
   Inventory,
   Loadout,
+  LoadoutDraft,
   Insights,
   MatchRounds,
   RoundFacts,
@@ -84,6 +86,8 @@ const DEMO_ROUND_RESULTS = ["Elimination", "Defuse", "Elimination", "Detonate", 
 const DEMO_ROUND_BUYS: Buy[] = ["eco", "half", "full", "full", "full", "half", "eco", "full"];
 const DEMO_VANDAL = "9c82e19d-4575-0200-1a81-3eacf00cf872";
 const DEMO_SKIN_STRIDE = 3;
+const DEMO_DRAFT_AGENT = "Reyna";
+const DEMO_DRAFT_VARIANT = 1;
 const DEMO_OWNED_COUNT = 40;
 const DEMO_LOADOUTS = [800, 4400, 1900, 4600, 3900, 4700, 2600, 4500, 4800, 1200, 4400, 4900];
 const DEMO_BANKS = [0, 1200, 3800, 900, 2100, 3400, 4600, 1500, 2800, 5200, 700, 3100];
@@ -284,6 +288,18 @@ async function buildDemoInventory(): Promise<Inventory> {
   };
 }
 
+async function buildDemoDrafts(): Promise<LoadoutDraft[]> {
+  const [weapons, agents, inventory] = await Promise.all([fetchWeapons(), fetchAgents(), buildDemoInventory()]);
+  const guns = weapons.map((weapon) => {
+    const owned = ownedSkins(weapon, inventory);
+    const skin = owned.find((candidate) => candidate.chromas.length > DEMO_DRAFT_VARIANT) ?? owned[0];
+    const chroma = skin.chromas[DEMO_DRAFT_VARIANT] ?? skin.chromas[0];
+    return { weaponId: weapon.uuid, skinId: skin.uuid, chromaId: chroma.uuid };
+  });
+  const agentIds = agents.filter((agent) => agent.displayName === DEMO_DRAFT_AGENT).map((agent) => agent.uuid.toLowerCase());
+  return [{ id: "1", createdAt: Date.now(), name: `${DEMO_DRAFT_AGENT} set`, agentIds, isForAllAgents: false, guns }];
+}
+
 async function buildDemoLoadout(): Promise<Loadout> {
   const [weapons, cards, titles, sprays] = await Promise.all([
     fetchWeapons(),
@@ -327,6 +343,7 @@ export class MockRiotClient implements RiotClient {
   readonly puuid: string;
   private isQueueing = false;
   private loadout: Promise<Loadout> | null = null;
+  private drafts: Promise<LoadoutDraft[]> | null = null;
 
   constructor(private readonly account: SavedAccount = DEMO_ACCOUNTS[0]) {
     this.puuid = account.puuid;
@@ -344,6 +361,18 @@ export class MockRiotClient implements RiotClient {
 
   getInventory(): Promise<Inventory> {
     return buildDemoInventory();
+  }
+
+  async shareWardrobe(): Promise<void> {}
+
+  getLoadoutDrafts(): Promise<LoadoutDraft[]> {
+    this.drafts ??= buildDemoDrafts();
+    return this.drafts;
+  }
+
+  async removeLoadoutDraft(id: string): Promise<void> {
+    const drafts = await this.getLoadoutDrafts();
+    this.drafts = Promise.resolve(drafts.filter((draft) => draft.id !== id));
   }
 
   async getIdentity(): Promise<PlayerIdentity> {
