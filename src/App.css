@@ -3714,7 +3714,7 @@ img {
   justify-content: space-between;
 }
 
-.share-dialog {
+.modal {
   width: min(920px, calc(100vw - 48px));
   padding: 0;
   color: var(--ink);
@@ -3723,11 +3723,11 @@ img {
   border-radius: 12px;
 }
 
-.share-dialog::backdrop {
+.modal::backdrop {
   background: rgba(6, 7, 9, 0.78);
 }
 
-.share-body {
+.modal-body {
   padding: 16px;
 }
 
@@ -3741,13 +3741,26 @@ img {
   width: 100%;
 }
 
-.share-body footer {
+.modal-body footer {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-top: 16px;
 }
 
-.share-body footer .text-button {
+.modal-body footer form {
   margin-left: auto;
+}
+
+.connect-dialog {
+  width: min(560px, calc(100vw - 48px));
+}
+
+.connect-dialog p {
+  margin-top: 10px;
+  line-height: 1.5;
+}
+
+.connect-dialog [role="status"] {
+  min-height: 1.5em;
 }

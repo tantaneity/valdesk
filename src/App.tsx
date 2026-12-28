@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import "./App.css";
 import { EquippedPresetContext, useAutoLoadout, useEquippedPreset } from "./autoLoadout";
 import { AccountMenu } from "./components/AccountMenu";
+import { ConnectAi } from "./components/ConnectAi";
 import { PlayerSearch } from "./components/PlayerSearch";
 import { Icon, RankBadge, RankName, TooltipLayer } from "./components/ui";
 import { UpdateNotice } from "./components/UpdateNotice";
@@ -188,6 +189,7 @@ function StatusBar() {
         </div>
       )}
       <span className="card-actions">
+        <ConnectAi />
         <button className="text-button" onClick={openSupportPage}>
           Support on Ko-fi
         </button>

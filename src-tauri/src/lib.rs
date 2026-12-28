@@ -1,6 +1,7 @@
 mod accounts;
 mod analytics;
 mod db;
+mod connect_ai;
 mod game_content;
 mod habits;
 mod match_details;
@@ -34,6 +35,7 @@ const POISONED_DATABASE: &str = "database lock poisoned";
 const POISONED_PROFILE: &str = "login profile lock poisoned";
 const ACCOUNT_NOT_AVAILABLE: &str = "sign in to this account or open it in Riot Client";
 const DATABASE_FILE: &str = "valdesk.sqlite3";
+pub const MCP_FLAG: &str = "--mcp";
 const CONTENT_FILE: &str = "game-content.json";
 const MAX_PLAYER_MATCH_COUNT: usize = 100;
 const TEAMMATE_MIN_GAMES: i64 = 3;
@@ -361,7 +363,9 @@ pub fn run() {
             get_match_rounds,
             get_teammates,
             get_own_presence,
-            save_picture
+            save_picture,
+            connect_ai::claude_code_command,
+            connect_ai::add_to_claude
         ])
         .run(app_context())
         .expect("error while running tauri application");

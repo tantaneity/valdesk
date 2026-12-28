@@ -503,6 +503,20 @@ mod tests {
     }
 
     #[test]
+    fn should_read_but_not_write_when_app_keeps_database_open() {
+        let folder = std::env::temp_dir().join(format!("valdesk-read-only-{}", std::process::id()));
+        let path = folder.join("test.sqlite3");
+        let writer = Database::open(&path).unwrap();
+        insert_match(&writer, "first", 1, "card");
+        let reader = Database::open_read_only(&path).unwrap();
+        insert_match(&writer, "second", 2, "card");
+        assert_eq!(reader.list_queue_matches(PLAYER, "competitive", 10).unwrap().len(), 2);
+        assert!(reader.connection.execute("DELETE FROM matches", []).is_err());
+        drop((reader, writer));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn should_return_none_when_player_is_unknown() {
         let database = Database::open(Path::new(":memory:")).unwrap();
         assert!(database.player_card(PLAYER).unwrap().is_none());

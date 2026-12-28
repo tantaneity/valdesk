@@ -1,10 +1,10 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { useAsync } from "../hooks";
 import { renderShareCard } from "../shareCard";
 import type { ShareCard } from "../shareCard";
-import { AsyncContent } from "./ui";
+import { AsyncContent, Modal } from "./ui";
 
 const DOWNLOAD_NAME = "valdesk.png";
 
@@ -30,7 +30,6 @@ async function savePicture({ blob, url }: Picture): Promise<string> {
 }
 
 function ShareDialog({ buildCard, onClose }: { buildCard: BuildCard; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState("");
   const picture = useAsync(async () => {
     const blob = await renderShareCard(await buildCard());
@@ -38,7 +37,6 @@ function ShareDialog({ buildCard, onClose }: { buildCard: BuildCard; onClose: ()
   }, []);
   const url = picture.data?.url;
 
-  useEffect(() => dialog.current?.showModal(), []);
   useEffect(() => () => {
     if (url) URL.revokeObjectURL(url);
   }, [url]);
@@ -53,33 +51,25 @@ function ShareDialog({ buildCard, onClose }: { buildCard: BuildCard; onClose: ()
   };
 
   return (
-    <dialog
-      ref={dialog}
-      className="share-dialog"
-      aria-label="Share picture"
-      onClose={onClose}
-      onClick={(event) => event.target === event.currentTarget && dialog.current?.close()}
-    >
-      <div className="share-body">
-        <div className="share-preview">
-          <AsyncContent state={picture}>{(ready) => <img src={ready.url} alt="Picture to share" />}</AsyncContent>
-        </div>
-        <footer>
-          <button className="button primary" disabled={!picture.data} onClick={() => run(copyPicture)}>
-            Copy picture
-          </button>
-          <button className="button" disabled={!picture.data} onClick={() => run(savePicture)}>
-            Save
-          </button>
-          <span className="muted" role="status">
-            {status}
-          </span>
-          <button className="text-button" onClick={() => dialog.current?.close()}>
-            Close
-          </button>
-        </footer>
+    <Modal label="Share picture" onClose={onClose}>
+      <div className="share-preview">
+        <AsyncContent state={picture}>{(ready) => <img src={ready.url} alt="Picture to share" />}</AsyncContent>
       </div>
-    </dialog>
+      <footer>
+        <button className="button primary" disabled={!picture.data} onClick={() => run(copyPicture)}>
+          Copy picture
+        </button>
+        <button className="button" disabled={!picture.data} onClick={() => run(savePicture)}>
+          Save
+        </button>
+        <span className="muted" role="status">
+          {status}
+        </span>
+        <form method="dialog">
+          <button className="text-button">Close</button>
+        </form>
+      </footer>
+    </Modal>
   );
 }
 
