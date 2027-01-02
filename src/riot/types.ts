@@ -133,8 +133,6 @@ export interface RankTarget {
   rrNeeded: number;
   reachProbability: number;
   medianGames: number | null;
-  lowGames: number | null;
-  highGames: number | null;
 }
 
 export interface MmrEstimate {

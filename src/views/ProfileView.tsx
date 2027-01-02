@@ -16,6 +16,7 @@ import type {
 } from "../riot/types";
 
 const RR_PER_TIER = 100;
+const FORECAST_GAMES = 150;
 const LOW_BUCKET_MARGIN = 0.05;
 const ACT_PREFIX = /^ACT/;
 const MMR_TONES: Record<MmrEstimate["verdict"], string> = { above: "gain", near: "", below: "drop" };
@@ -95,7 +96,6 @@ export function RankHero({ identity, latest }: RankHeroProps) {
 }
 
 function TargetRow({ target }: { target: RankTarget }) {
-  const hasEstimate = target.medianGames !== null;
   return (
     <div className="target-row">
       <RankBadge tier={target.tier} size="small" />
@@ -104,19 +104,16 @@ function TargetRow({ target }: { target: RankTarget }) {
         <div className="muted">{target.rrNeeded} RR away</div>
       </div>
       <div className="target-games">
-        {hasEstimate ? (
-          <>
-            <strong>{target.medianGames}</strong> games
-            <div className="muted">
-              80% within {target.lowGames}–{target.highGames}
-            </div>
-          </>
+        {target.medianGames === null ? (
+          <strong>—</strong>
         ) : (
           <>
-            <strong>—</strong>
-            <div className="muted">{formatPercent(target.reachProbability)} chance in 150 games</div>
+            about <strong>{target.medianGames}</strong> games
           </>
         )}
+        <div className="muted">
+          {formatPercent(target.reachProbability)} chance in {FORECAST_GAMES} games
+        </div>
       </div>
     </div>
   );

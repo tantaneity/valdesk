@@ -13,9 +13,8 @@ const FIRST_RANKED_TIER: i64 = 3;
 const TIERS_PER_DIVISION: i64 = 3;
 const LAST_TIER_WITH_FIXED_RR: i64 = 24;
 const BALANCE_THRESHOLD: f64 = 3.0;
-const LOW_QUANTILE: f64 = 0.1;
-const HIGH_QUANTILE: f64 = 0.9;
-const MIN_REACH_PROBABILITY_FOR_ESTIMATE: f64 = 0.5;
+const MIN_RR_AFTER_PROMOTION: f64 = 10.0;
+const MIN_RR_AFTER_DEMOTION: f64 = 70.0;
 const SESSION_GAP_MS: i64 = 100 * 60 * 1000;
 const STREAK_CAP: usize = 3;
 const SESSION_GAME_CAP: usize = 5;
@@ -87,8 +86,6 @@ pub struct RankTarget {
     pub rr_needed: i64,
     pub reach_probability: f64,
     pub median_games: Option<u32>,
-    pub low_games: Option<u32>,
-    pub high_games: Option<u32>,
 }
 
 #[derive(Serialize, Debug)]
@@ -143,16 +140,8 @@ fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then(|| sum / count as f64)
 }
 
-fn quantile(sorted: &[u32], share: f64) -> Option<u32> {
-    if sorted.is_empty() {
-        return None;
-    }
-    let index = ((sorted.len() - 1) as f64 * share).round() as usize;
-    Some(sorted[index])
-}
-
 fn rated_change(game: &RankedGame) -> Option<i64> {
-    game.rr_earned.filter(|earned| *earned != 0 && !game.is_placement && !game.had_afk_penalty)
+    game.rr_earned.filter(|earned| *earned != 0 && !game.is_draw && !game.is_placement && !game.had_afk_penalty)
 }
 
 fn rank_targets(current: &CurrentRank) -> Vec<(i64, i64)> {
@@ -177,7 +166,32 @@ struct RatedGame {
     rr_earned: i64,
 }
 
-fn simulate_targets(recent: &[RatedGame], targets: &[(i64, i64)], fallback_gain: f64, fallback_loss: f64) -> Vec<RankTarget> {
+struct Ladder {
+    tier: i64,
+    rr: f64,
+}
+
+impl Ladder {
+    fn win(&mut self, gain: f64) {
+        self.rr += gain;
+        if self.rr >= RR_PER_TIER as f64 {
+            self.tier += 1;
+            self.rr = (self.rr - RR_PER_TIER as f64).max(MIN_RR_AFTER_PROMOTION);
+        }
+    }
+
+    fn lose(&mut self, loss: f64) {
+        if self.rr > 0.0 || self.tier == FIRST_RANKED_TIER {
+            self.rr = (self.rr - loss).max(0.0);
+            return;
+        }
+        self.tier -= 1;
+        self.rr = (RR_PER_TIER as f64 - loss).max(MIN_RR_AFTER_DEMOTION);
+    }
+}
+
+fn simulate_targets(recent: &[RatedGame], current: &CurrentRank, fallback_gain: f64, fallback_loss: f64) -> Vec<RankTarget> {
+    let targets = rank_targets(current);
     let mut random = SplitMix64(SIMULATION_SEED);
     let mut games_to_reach: Vec<Vec<u32>> = vec![Vec::new(); targets.len()];
     for _ in 0..SIMULATION_RUNS {
@@ -185,17 +199,19 @@ fn simulate_targets(recent: &[RatedGame], targets: &[(i64, i64)], fallback_gain:
         let win_share = sample.iter().filter(|game| game.won).count() as f64 / sample.len() as f64;
         let gain = mean(sample.iter().filter(|game| game.won).map(|game| game.rr_earned as f64)).unwrap_or(fallback_gain);
         let loss = mean(sample.iter().filter(|game| !game.won).map(|game| -game.rr_earned as f64)).unwrap_or(fallback_loss);
-        let mut progress = 0.0;
-        let mut reached = vec![false; targets.len()];
+        let mut ladder = Ladder { tier: current.tier, rr: current.rr as f64 };
+        let mut reached = 0;
         for game_number in 1..=SIMULATION_GAME_CAP {
-            progress += if random.next_unit() < win_share { gain } else { -loss };
-            for (index, (_, rr_needed)) in targets.iter().enumerate() {
-                if !reached[index] && progress >= *rr_needed as f64 {
-                    reached[index] = true;
-                    games_to_reach[index].push(game_number);
-                }
+            if random.next_unit() < win_share {
+                ladder.win(gain);
+            } else {
+                ladder.lose(loss);
             }
-            if reached.iter().all(|is_reached| *is_reached) {
+            while reached < targets.len() && ladder.tier >= targets[reached].0 {
+                games_to_reach[reached].push(game_number);
+                reached += 1;
+            }
+            if reached == targets.len() {
                 break;
             }
         }
@@ -205,15 +221,11 @@ fn simulate_targets(recent: &[RatedGame], targets: &[(i64, i64)], fallback_gain:
         .zip(games_to_reach.iter_mut())
         .map(|((tier, rr_needed), runs)| {
             runs.sort_unstable();
-            let reach_probability = runs.len() as f64 / SIMULATION_RUNS as f64;
-            let is_estimable = reach_probability >= MIN_REACH_PROBABILITY_FOR_ESTIMATE;
             RankTarget {
                 tier: *tier,
                 rr_needed: *rr_needed,
-                reach_probability,
-                median_games: quantile(runs, 0.5).filter(|_| is_estimable),
-                low_games: quantile(runs, LOW_QUANTILE).filter(|_| is_estimable),
-                high_games: quantile(runs, HIGH_QUANTILE).filter(|_| is_estimable),
+                reach_probability: runs.len() as f64 / SIMULATION_RUNS as f64,
+                median_games: runs.get(SIMULATION_RUNS / 2).copied(),
             }
         })
         .collect()
@@ -248,14 +260,25 @@ pub fn estimate_mmr(games: &[RankedGame], current: &CurrentRank) -> Option<MmrEs
         balance,
         verdict,
         expected_rr_per_game: win_rate * average_gain - (1.0 - win_rate) * average_loss,
-        targets: simulate_targets(recent, &rank_targets(current), average_gain, average_loss),
+        targets: simulate_targets(recent, current, average_gain, average_loss),
     })
 }
 
 struct GameContext {
     won: bool,
+    is_draw: bool,
     loss_streak: usize,
     session_game: usize,
+}
+
+impl GameContext {
+    fn streak_after(&self) -> usize {
+        match (self.won, self.is_draw) {
+            (true, _) => 0,
+            (false, true) => self.loss_streak,
+            (false, false) => self.loss_streak + 1,
+        }
+    }
 }
 
 fn with_session_context(games: &[&RankedGame]) -> Vec<GameContext> {
@@ -270,8 +293,9 @@ fn with_session_context(games: &[&RankedGame]) -> Vec<GameContext> {
             session_game = 0;
         }
         session_game += 1;
-        contexts.push(GameContext { won: game.won, loss_streak, session_game });
-        loss_streak = if game.won { 0 } else { loss_streak + 1 };
+        let context = GameContext { won: game.won, is_draw: game.is_draw, loss_streak, session_game };
+        loss_streak = context.streak_after();
+        contexts.push(context);
         previous_start = Some(game.started_at);
     }
     contexts
@@ -365,8 +389,7 @@ fn upcoming_context(games: &[&RankedGame], contexts: &[GameContext], now_ms: i64
     if now_ms - last_game.started_at > SESSION_GAP_MS {
         return (0, 1);
     }
-    let loss_streak = if last_context.won { 0 } else { last_context.loss_streak + 1 };
-    (loss_streak, last_context.session_game + 1)
+    (last_context.streak_after(), last_context.session_game + 1)
 }
 
 pub fn analyze_tilt(games: &[RankedGame], now_ms: i64) -> Option<TiltReport> {
@@ -374,10 +397,11 @@ pub fn analyze_tilt(games: &[RankedGame], now_ms: i64) -> Option<TiltReport> {
     if rated.len() < MIN_GAMES_FOR_TILT {
         return None;
     }
-    let contexts = with_session_context(&rated);
+    let mut contexts = with_session_context(&rated);
+    let (loss_streak, session_game) = upcoming_context(&rated, &contexts, now_ms);
+    contexts.retain(|context| !context.is_draw);
     let base_win_rate = contexts.iter().filter(|context| context.won).count() as f64 / contexts.len() as f64;
     let weights = fit_logistic(&contexts);
-    let (loss_streak, session_game) = upcoming_context(&rated, &contexts, now_ms);
     let x = features(loss_streak, session_game);
     let win_probability = sigmoid((0..3).map(|index| weights[index] * x[index]).sum());
     Some(TiltReport {
@@ -418,6 +442,7 @@ mod tests {
         RankedGame {
             started_at,
             won,
+            is_draw: false,
             tier_after: 19,
             rr_earned: Some(rr_earned),
             rr_after: Some(50),
@@ -458,7 +483,6 @@ mod tests {
         assert_eq!((next_tier.tier, next_tier.rr_needed), (20, 50));
         let median = next_tier.median_games.unwrap();
         assert!((3..=15).contains(&median), "median {median}");
-        assert!(next_tier.low_games.unwrap() <= median && median <= next_tier.high_games.unwrap());
     }
 
     #[test]
@@ -467,6 +491,45 @@ mod tests {
         let estimate = estimate_mmr(&games, &CurrentRank { tier: 19, rr: 50 }).unwrap();
         assert_eq!(estimate.verdict, MmrVerdict::Below);
         assert!(estimate.targets.iter().all(|target| target.median_games.is_none()));
+    }
+
+    #[test]
+    fn should_ignore_draws_when_reading_gains_and_losses() {
+        let mut games = alternating_games(30, 2, 20, 20);
+        let expected = estimate_mmr(&games, &CurrentRank { tier: 19, rr: 50 }).unwrap();
+        games.push(RankedGame { is_draw: true, ..game(30 * DAY_MS, false, 2) });
+        let estimate = estimate_mmr(&games, &CurrentRank { tier: 19, rr: 50 }).unwrap();
+        assert_eq!((estimate.average_loss, estimate.win_rate), (expected.average_loss, expected.win_rate));
+    }
+
+    #[test]
+    fn should_hide_typical_games_when_most_runs_never_arrive() {
+        let games = alternating_games(30, 2, 18, 20);
+        let estimate = estimate_mmr(&games, &CurrentRank { tier: 19, rr: 0 }).unwrap();
+        for target in &estimate.targets {
+            assert_eq!(target.median_games.is_some(), target.reach_probability > 0.5, "{target:?}");
+        }
+        assert!(estimate.targets[1].median_games.is_none());
+    }
+
+    #[test]
+    fn should_drop_a_tier_only_when_losing_at_zero_rr() {
+        let mut ladder = Ladder { tier: 20, rr: 13.0 };
+        ladder.lose(20.0);
+        assert_eq!((ladder.tier, ladder.rr), (20, 0.0));
+        ladder.lose(20.0);
+        assert_eq!((ladder.tier, ladder.rr), (19, 80.0));
+        ladder.win(22.0);
+        assert_eq!((ladder.tier, ladder.rr), (20, 10.0));
+    }
+
+    #[test]
+    fn should_keep_loss_streak_when_a_draw_comes_between() {
+        let draw = RankedGame { is_draw: true, ..game(HOUR_MS, false, 2) };
+        let history = [game(0, false, -20), draw, game(2 * HOUR_MS, false, -20)];
+        let contexts = with_session_context(&history.iter().collect::<Vec<_>>());
+        assert_eq!(contexts.iter().map(|context| context.loss_streak).collect::<Vec<_>>(), vec![0, 1, 1]);
+        assert_eq!(contexts[2].session_game, 3);
     }
 
     #[test]

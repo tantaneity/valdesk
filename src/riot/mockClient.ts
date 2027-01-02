@@ -168,7 +168,7 @@ const DEMO_INSIGHTS: Omit<Insights, "progress"> = {
     verdict: "above",
     expectedRrPerGame: 5.7,
     targets: [
-      { tier: RADIANT_TIER, rrNeeded: 153, reachProbability: 0.81, medianGames: 27, lowGames: 15, highGames: 52 },
+      { tier: RADIANT_TIER, rrNeeded: 153, reachProbability: 0.81, medianGames: 27 },
     ],
   },
   tilt: {

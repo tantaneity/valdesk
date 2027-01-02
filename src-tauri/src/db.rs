@@ -140,6 +140,7 @@ pub struct PlayerCard {
 pub struct RankedGame {
     pub started_at: i64,
     pub won: bool,
+    pub is_draw: bool,
     pub tier_after: i64,
     pub rr_earned: Option<i64>,
     pub rr_after: Option<i64>,
@@ -433,14 +434,14 @@ impl Database {
             .connection
             .prepare(
                 "SELECT m.started_at, p.won, COALESCE(r.tier_after, p.competitive_tier), r.rr_earned, r.rr_after,
-                        COALESCE(r.is_placement, 0), COALESCE(r.afk_penalty, 0)
+                        COALESCE(r.is_placement, 0), COALESCE(r.afk_penalty, 0), p.rounds_won = p.rounds_lost
                  FROM match_players p
                  JOIN matches m ON m.match_id = p.match_id
                  LEFT JOIN rank_updates r ON r.match_id = p.match_id AND r.puuid = p.puuid
                  WHERE p.puuid = ?1 AND m.queue_id = ?2
                  UNION ALL
                  SELECT r.started_at, r.rr_earned > 0, r.tier_after, r.rr_earned, r.rr_after, r.is_placement,
-                        r.afk_penalty
+                        r.afk_penalty, 0
                  FROM rank_updates r
                  WHERE r.puuid = ?1 AND NOT EXISTS (SELECT 1 FROM matches m WHERE m.match_id = r.match_id)
                  ORDER BY 1 ASC",
@@ -456,6 +457,7 @@ impl Database {
                     rr_after: row.get(4)?,
                     is_placement: row.get(5)?,
                     had_afk_penalty: row.get::<_, i64>(6)? != 0,
+                    is_draw: row.get(7)?,
                 })
             })
             .map_err(sql_error)?
@@ -500,6 +502,19 @@ mod tests {
         assert_eq!(card.card_id, "new-card");
         assert_eq!(card.account_level, 134);
         assert_eq!(card.level_border_id.as_deref(), Some("border"));
+    }
+
+    #[test]
+    fn should_mark_draw_when_both_teams_won_the_same_rounds() {
+        let database = Database::open(Path::new(":memory:")).unwrap();
+        insert_match(&database, "won", 1, "card");
+        insert_match(&database, "tied", 2, "card");
+        database
+            .connection
+            .execute("UPDATE match_players SET won = 0, rounds_won = 15, rounds_lost = 15 WHERE match_id = 'tied'", [])
+            .unwrap();
+        let games = database.ranked_games(PLAYER).unwrap();
+        assert_eq!(games.iter().map(|game| game.is_draw).collect::<Vec<_>>(), vec![false, true]);
     }
 
     #[test]
