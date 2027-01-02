@@ -3,6 +3,9 @@ import type { Context } from "react";
 
 import type { RiotClient, SyncProgress, SyncReport } from "./riot/types";
 
+const MATCH_END_POLL_MS = 15_000;
+const SYNC_DELAYS_AFTER_MATCH_MS = [10_000, 45_000, 120_000];
+
 export interface AsyncState<T> {
   data: T | null;
   error: string | null;
@@ -104,7 +107,41 @@ export function useMatchSync(client: RiotClient | null): SyncState {
     };
   }, [client, syncRequest]);
 
-  return { isSyncing, progress, report, error, dataVersion, startSync: () => setSyncRequest((count) => count + 1) };
+  const startSync = useCallback(() => setSyncRequest((count) => count + 1), []);
+  useMatchEnd(client, startSync);
+  return { isSyncing, progress, report, error, dataVersion, startSync };
+}
+
+function useMatchEnd(client: RiotClient | null, startSync: () => void) {
+  useEffect(() => {
+    if (!client) return;
+    let isCurrent = true;
+    let wasInGame = false;
+    let pollTimer = 0;
+    let syncTimers: number[] = [];
+
+    const poll = async () => {
+      try {
+        const match = await client.getLiveMatch();
+        if (!isCurrent) return;
+        const isInGame = match?.phase === "ingame";
+        if (wasInGame && !isInGame) {
+          syncTimers.forEach(window.clearTimeout);
+          syncTimers = SYNC_DELAYS_AFTER_MATCH_MS.map((delay) => window.setTimeout(startSync, delay));
+        }
+        wasInGame = isInGame;
+      } catch (reason) {
+        console.error("match end check failed", reason);
+      }
+      if (isCurrent) pollTimer = window.setTimeout(poll, MATCH_END_POLL_MS);
+    };
+    poll();
+    return () => {
+      isCurrent = false;
+      window.clearTimeout(pollTimer);
+      syncTimers.forEach(window.clearTimeout);
+    };
+  }, [client, startSync]);
 }
 
 export function describeSync({ isSyncing, progress, error, report }: SyncState): string {

@@ -32,6 +32,7 @@ interface RankHeroProps {
 
 function PeakRank({ puuid }: { puuid: string }) {
   const client = useRiotClient();
+  const { dataVersion } = useSync();
   const peak = useAsync(async () => {
     const [results, seasonsById] = await Promise.all([client.getSeasons(puuid), fetchSeasonsById()]);
     const best = results.reduce<SeasonResult | null>(
@@ -39,7 +40,7 @@ function PeakRank({ puuid }: { puuid: string }) {
       null,
     );
     return best && { tier: best.actRankTier, act: seasonName(seasonsById.get(best.seasonId), seasonsById) };
-  }, [client, puuid]);
+  }, [client, puuid, dataVersion]);
   if (!peak.data) return null;
   return (
     <div className="peak-rank" data-tip="Highest act rank across all acts">
@@ -270,13 +271,14 @@ function seasonName(season: Season | undefined, seasonsById: Map<string, Season>
 
 export function SeasonsCard({ puuid }: { puuid: string }) {
   const client = useRiotClient();
+  const { dataVersion } = useSync();
   const seasons = useAsync(async () => {
     const [results, seasonsById] = await Promise.all([client.getSeasons(puuid), fetchSeasonsById()]);
     const startOf = (result: SeasonResult) => Date.parse(seasonsById.get(result.seasonId)?.startTime ?? "") || 0;
     return [...results]
       .sort((left, right) => startOf(right) - startOf(left))
       .map((result) => ({ ...result, name: seasonName(seasonsById.get(result.seasonId), seasonsById) }));
-  }, [client, puuid]);
+  }, [client, puuid, dataVersion]);
 
   return (
     <Card title="Seasons">
@@ -316,7 +318,7 @@ export function ProfileView() {
   const { dataVersion } = useSync();
   const profile = useAsync(
     () => Promise.all([client.getIdentity(), client.getRankedHistory(), fetchMapsByUrl()]),
-    [client],
+    [client, dataVersion],
   );
   const insights = useAsync(() => client.getInsights(), [client, dataVersion]);
 
