@@ -1,14 +1,15 @@
+import { ALL_SAVED_MATCHES, COMPETITIVE_QUEUE } from "../constants";
 import { ShareButton } from "../components/ShareButton";
 import { AsyncContent, Card, Figures } from "../components/ui";
 import { formatDecimal, formatMatchDate, formatRelative, formatSigned } from "../format";
 import { useAsync, useNavigator, useRiotClient, useSync } from "../hooks";
 import { fetchAgentsById, fetchCompetitiveTiers, fetchMapsByUrl } from "../riot/content";
+import { inMode } from "../riot/modes";
 import type { MatchRow, RankPoint, RiotClient } from "../riot/types";
 import type { CardResult, ShareCard } from "../shareCard";
-import { isRoundBased, NOT_APPLICABLE } from "./MatchesView";
+import { NOT_APPLICABLE } from "./MatchesView";
 
 const SESSION_GAP_MS = 100 * 60 * 1000;
-const SESSION_LOOKBACK = 40;
 const RR_PER_TIER = 100;
 const CHART_WIDTH = 720;
 const CHART_HEIGHT = 200;
@@ -57,7 +58,7 @@ async function buildSessionCard(client: RiotClient, { session, rrEarned, figures
   const wins = session.filter((match) => match.won).length;
   const losses = session.length - wins;
   return {
-    context: `Session of ${session.length} ${session.length === 1 ? "game" : "games"} · ${formatMatchDate(session[session.length - 1].startedAt)}`,
+    context: `Ranked session of ${session.length} ${session.length === 1 ? "game" : "games"} · ${formatMatchDate(session[session.length - 1].startedAt)}`,
     player: names.get(client.puuid)?.gameName ?? "",
     headline: `${wins}–${losses}`,
     result: sessionResult(wins, losses),
@@ -66,7 +67,7 @@ async function buildSessionCard(client: RiotClient, { session, rrEarned, figures
     rounds: [],
     games: session.map((match) => ({
       map: mapsByUrl.get(match.mapId)?.displayName ?? "Unknown map",
-      score: isRoundBased(match) ? `${match.roundsWon}–${match.roundsLost}` : match.won ? "Won" : "Lost",
+      score: `${match.roundsWon}–${match.roundsLost}`,
       killLine: `${match.kills} / ${match.deaths} / ${match.assists}`,
       rrEarned: match.rrEarned,
       won: match.won,
@@ -79,23 +80,22 @@ export function SessionCard() {
   const client = useRiotClient();
   const navigator = useNavigator();
   const { dataVersion } = useSync();
-  const matches = useAsync(() => client.getMatches(SESSION_LOOKBACK), [client, dataVersion]);
+  const matches = useAsync(() => client.getMatches(ALL_SAVED_MATCHES), [client, dataVersion]);
 
   return (
-    <Card title="Last session">
+    <Card title="Last ranked session">
       <AsyncContent state={matches}>
         {(rows) => {
-          const session = latestSession(rows);
-          if (session.length === 0) return <p className="empty-note">No saved matches yet.</p>;
+          const session = latestSession(inMode(rows, COMPETITIVE_QUEUE));
+          if (session.length === 0) return <p className="empty-note">No saved ranked games yet.</p>;
           const wins = session.filter((match) => match.won).length;
           const knownRr = session.filter((match) => match.rrEarned !== null);
-          const roundGames = session.filter(isRoundBased);
-          const rounds = total(roundGames, (match) => match.roundsPlayed);
+          const rounds = total(session, (match) => match.roundsPlayed);
           const rrEarned = knownRr.length > 0 ? total(knownRr, (match) => match.rrEarned ?? 0) : null;
           const kills = total(session, (match) => match.kills);
           const deaths = total(session, (match) => match.deaths);
           const killDeath = formatDecimal(kills / Math.max(deaths, 1), 2);
-          const averageScore = rounds > 0 ? formatDecimal(total(roundGames, (match) => match.score) / rounds, 0) : NOT_APPLICABLE;
+          const averageScore = rounds > 0 ? formatDecimal(total(session, (match) => match.score) / rounds, 0) : NOT_APPLICABLE;
           const sharedFigures = [
             { label: "K / D", value: killDeath },
             { label: "ACS", value: averageScore },
@@ -106,7 +106,7 @@ export function SessionCard() {
             { label: "games", value: String(session.length) },
             { label: "won–lost", value: `${wins}–${session.length - wins}` },
             {
-              label: knownRr.length < session.length ? `RR, ${knownRr.length} rated` : "RR",
+              label: knownRr.length < session.length ? `RR, ${knownRr.length} of ${session.length} games` : "RR",
               value: rrEarned === null ? NOT_APPLICABLE : formatSigned(rrEarned),
             },
             { label: "acs", value: averageScore },
