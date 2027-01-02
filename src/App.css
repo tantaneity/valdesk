@@ -2412,6 +2412,12 @@ nav {
   border-color: transparent;
 }
 
+.session-game.draw {
+  color: var(--muted);
+  background: none;
+  border-color: var(--rule-strong);
+}
+
 .session-game:hover {
   transform: translateY(-2px);
 }

@@ -17,6 +17,7 @@ const CHART_PADDING = 12;
 const AXIS_GUTTER = 120;
 const AXIS_LABEL_OFFSET = 4;
 const MIN_POINTS = 2;
+const RESULT_LETTERS: Record<CardResult, string> = { win: "W", loss: "L", draw: "D" };
 
 function latestSession(matches: MatchRow[]): MatchRow[] {
   const ordered = [...matches].sort((left, right) => right.startedAt - left.startedAt);
@@ -31,6 +32,18 @@ function latestSession(matches: MatchRow[]): MatchRow[] {
 
 const total = (matches: MatchRow[], pick: (match: MatchRow) => number) =>
   matches.reduce((sum, match) => sum + pick(match), 0);
+
+function gameResult(match: MatchRow): CardResult {
+  if (match.roundsWon === match.roundsLost) return "draw";
+  return match.won ? "win" : "loss";
+}
+
+function sessionRecord(session: MatchRow[]) {
+  const results = session.map(gameResult);
+  const count = (wanted: CardResult) => results.filter((result) => result === wanted).length;
+  const [wins, losses, draws] = [count("win"), count("loss"), count("draw")];
+  return { wins, losses, draws, text: draws > 0 ? `${wins}–${losses}–${draws}` : `${wins}–${losses}` };
+}
 
 function sessionResult(wins: number, losses: number): CardResult {
   if (wins === losses) return "draw";
@@ -55,12 +68,11 @@ async function buildSessionCard(client: RiotClient, { session, rrEarned, figures
     fetchMapsByUrl(),
     fetchAgentsById(),
   ]);
-  const wins = session.filter((match) => match.won).length;
-  const losses = session.length - wins;
+  const { wins, losses, text } = sessionRecord(session);
   return {
     context: `Ranked session of ${session.length} ${session.length === 1 ? "game" : "games"} · ${formatMatchDate(session[session.length - 1].startedAt)}`,
     player: names.get(client.puuid)?.gameName ?? "",
-    headline: `${wins}–${losses}`,
+    headline: text,
     result: sessionResult(wins, losses),
     rrEarned,
     figures,
@@ -70,7 +82,7 @@ async function buildSessionCard(client: RiotClient, { session, rrEarned, figures
       score: `${match.roundsWon}–${match.roundsLost}`,
       killLine: `${match.kills} / ${match.deaths} / ${match.assists}`,
       rrEarned: match.rrEarned,
-      won: match.won,
+      result: gameResult(match),
     })),
     portrait: agentsById.get(mostPlayedAgent(session))?.fullPortrait ?? null,
   };
@@ -88,7 +100,7 @@ export function SessionCard() {
         {(rows) => {
           const session = latestSession(inMode(rows, COMPETITIVE_QUEUE));
           if (session.length === 0) return <p className="empty-note">No saved ranked games yet.</p>;
-          const wins = session.filter((match) => match.won).length;
+          const record = sessionRecord(session);
           const knownRr = session.filter((match) => match.rrEarned !== null);
           const rounds = total(session, (match) => match.roundsPlayed);
           const rrEarned = knownRr.length > 0 ? total(knownRr, (match) => match.rrEarned ?? 0) : null;
@@ -104,7 +116,7 @@ export function SessionCard() {
           ];
           const figures = [
             { label: "games", value: String(session.length) },
-            { label: "won–lost", value: `${wins}–${session.length - wins}` },
+            { label: record.draws > 0 ? "w–l–d" : "won–lost", value: record.text },
             {
               label: knownRr.length < session.length ? `RR, ${knownRr.length} of ${session.length} games` : "RR",
               value: rrEarned === null ? NOT_APPLICABLE : formatSigned(rrEarned),
@@ -123,11 +135,11 @@ export function SessionCard() {
                 {[...session].reverse().map((match) => (
                   <button
                     key={match.matchId}
-                    className={match.won ? "session-game win" : "session-game"}
+                    className={`session-game ${gameResult(match)}`}
                     data-tip={`${match.roundsWon}–${match.roundsLost}`}
                     onClick={() => navigator.open({ kind: "match", matchId: match.matchId, focusPuuid: client.puuid })}
                   >
-                    {match.rrEarned !== null ? formatSigned(match.rrEarned) : match.won ? "W" : "L"}
+                    {match.rrEarned !== null ? formatSigned(match.rrEarned) : RESULT_LETTERS[gameResult(match)]}
                   </button>
                 ))}
               </div>

@@ -8,7 +8,7 @@ export interface ShareGame {
   score: string;
   killLine: string;
   rrEarned: number | null;
-  won: boolean;
+  result: CardResult;
 }
 
 export interface ShareCard {
@@ -151,7 +151,7 @@ function drawGames(context: CanvasRenderingContext2D, games: ShareGame[]) {
     drawText(context, game.map, [MARGIN, y], { font: font(500, 21), color: COLORS.ink });
     drawText(context, game.score, [GAME_SCORE_LEFT, y], {
       font: font(700, 21),
-      color: game.won ? COLORS.gain : COLORS.drop,
+      color: HEADLINE_COLORS[game.result],
     });
     drawText(context, game.killLine, [GAME_KILLS_LEFT, y], { font: font(500, 21), color: COLORS.soft });
     if (game.rrEarned === null) return;
